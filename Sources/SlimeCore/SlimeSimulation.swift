@@ -456,16 +456,51 @@ public final class SlimeSimulation {
             dockWalkMinX: home.minX,
             dockWalkMaxX: home.maxX
         )
-        let out = mind.step(input, drivesIdle: clipLibrary?.hasSeatedClip != true)
-        lastMindPush = out.push
-        if out.push != .zero {
-            hadMindPushDuringLastAdvance = true
-            body.push(out.push)
+        let out = mind.step(
+            input,
+            drivesBody: !recordingDance,
+            drivesIdle: clipLibrary?.hasSeatedClip != true
+        )
+        var push = out.push
+        var pose = out.pose
+        var nudges: [Nudge] = out.nudge.map { [$0] } ?? []
+        if var driver = muscles {
+            let fired = driver.step(dt: Self.stepDuration, radius: body.radius)
+            muscles = driver
+            pose = fired.pose
+            push = push + fired.push
+            nudges += fired.nudges
         }
-        body.pose = out.pose
-        if let nudge = out.nudge {
+        lastMindPush = push
+        if push != .zero {
+            hadMindPushDuringLastAdvance = true
+            body.push(push)
+        }
+        body.pose = pose
+        for nudge in nudges {
             body.nudge(index: nudge.index, speed: nudge.speed)
         }
+    }
+
+    /// The muscles playing into the soft body. Only the studio and tests
+    /// set this. The pose it asks for replaces the mind's pose.
+    var muscles: MuscleDriver?
+    /// True while the studio records a dance take: the mind keeps the face
+    /// but does not breathe, hop, nudge or pick idle actions.
+    private(set) var recordingDance = false
+
+    /// Clears the mind and starts a muscle score, for the studio's next
+    /// dance take. Idle actions and breathing cannot leak into the take.
+    func prepareDanceTake(_ score: MuscleScore, period: Double, strength: Double) {
+        mind.reset()
+        recordingDance = true
+        muscles = MuscleDriver(score: score, period: period, strength: strength)
+    }
+
+    /// Back to the mind alone.
+    func finishDanceTake() {
+        recordingDance = false
+        muscles = nil
     }
 
     public var renderState: RenderState {
