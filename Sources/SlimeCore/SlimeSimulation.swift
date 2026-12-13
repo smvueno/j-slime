@@ -1274,7 +1274,7 @@ public final class SlimeSimulation {
         return unitValue((move.beats - move.hit) / move.takeBeats) * Double(take.frames.count)
     }
 
-    var isDancingFromClips: Bool {
+    public var isDancingFromClips: Bool {
         if case .dance = clipMode { return true }
         return false
     }

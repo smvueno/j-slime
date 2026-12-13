@@ -13,7 +13,8 @@ import SlimeRender
 /// renderer, drawn onto a made-up desktop with a generic Dock.
 /// Normal `swift test` skips this.
 /// `SLIME_SHOWREEL=1 swift test --filter Showreel` writes `docs/media/*.gif`
-/// and contact sheets in `build/showreel/`.
+/// and contact sheets in `build/showreel/`. The dance film is not for the
+/// README: `SLIME_SHOWREEL_ONLY=dance-bounce` writes it to `build/showreel/` only.
 final class ShowreelTests: XCTestCase {
     func testShowreel() throws {
         guard ProcessInfo.processInfo.environment["SLIME_SHOWREEL"] == "1" else { return }
@@ -32,12 +33,18 @@ final class ShowreelTests: XCTestCase {
         // `SLIME_SHOWREEL_ONLY=nap,throw` remakes just those scenes.
         let only = Set((ProcessInfo.processInfo.environment["SLIME_SHOWREEL_ONLY"] ?? "")
             .split(separator: ",").map(String.init))
-        func wanted(_ name: String) -> Bool { only.isEmpty || only.contains(name) }
+        // A scene that is not for the README runs only when asked for by name.
+        func wanted(_ name: String, readme: Bool = true) -> Bool {
+            only.isEmpty ? readme : only.contains(name)
+        }
         if wanted("sit") { try studio.sit() }
         if wanted("nap") { try studio.nap() }
         if wanted("throw") { try studio.throwScene() }
         if wanted("poke") { try studio.poke() }
         if wanted("happy") { try studio.pet() }
+        // `SLIME_SHOWREEL_ONLY=dance-bounce` films the recorded bounce to a drum
+        // track, into `build/showreel/` only.
+        if wanted("dance-bounce", readme: false) { try studio.danceBounce() }
     }
 }
 
@@ -1032,4 +1039,365 @@ private func contactSheet(_ frames: [CGImage]) -> CGImage {
         context.draw(frame, in: CGRect(x: gap + column * (cellW + gap), y: gap + row * (cellH + gap), width: cellW, height: cellH))
     }
     return context.makeImage()!
+}
+
+// MARK: - Dance film
+
+/// A plain drum track: a kick on every beat (louder on the bar), a softer
+/// hat between. Mono, 48 kHz. The same beat times drive the slime, through
+/// the same meter the app uses, so the detection lag is in the film.
+private struct DrumTrack {
+    static let rate = 48_000.0
+
+    struct Section {
+        var bpm: Double
+        var bars: Int
+        var start: Double
+        var end: Double
+        var beat: Double { 60 / bpm }
+    }
+
+    struct Kick {
+        var time: Double
+        var section: Int
+        var bar: Int
+        var onBar: Bool
+    }
+
+    var samples: [Float]
+    var sections: [Section] = []
+    var kicks: [Kick] = []
+
+    init(lead: Double, parts: [(bpm: Double, bars: Int)], tail: Double) {
+        var time = lead
+        for part in parts {
+            let beat = 60 / part.bpm
+            let section = Section(bpm: part.bpm, bars: part.bars, start: time, end: time + Double(part.bars * 4) * beat)
+            for index in 0 ..< part.bars * 4 {
+                kicks.append(Kick(time: time + Double(index) * beat, section: sections.count, bar: index / 4, onBar: index % 4 == 0))
+            }
+            sections.append(section)
+            time = section.end
+        }
+        let length = Int(((time + tail) * Self.rate).rounded())
+        var mix = [Float](repeating: 0, count: length)
+        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func noise() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(Double(seed >> 11) / Double(1 << 53)) * 2 - 1
+        }
+        func add(_ wave: [Float], at time: Double, gain: Float) {
+            let first = Int((time * Self.rate).rounded())
+            for (offset, value) in wave.enumerated() where first + offset < length {
+                mix[first + offset] += value * gain
+            }
+        }
+        // Kick: a pitch drop from 160 Hz to 48 Hz with a quick click.
+        var kickWave: [Float] = []
+        var angle = 0.0
+        for n in 0 ..< Int(0.38 * Self.rate) {
+            let t = Double(n) / Self.rate
+            let frequency = 48 + 112 * Darwin.exp(-t / 0.035)
+            angle += 2 * .pi * frequency / Self.rate
+            let body = Darwin.sin(angle) * Darwin.exp(-t / 0.16) * (1 - Darwin.exp(-t / 0.0015))
+            let click = Darwin.exp(-t / 0.004) * 0.4
+            kickWave.append(Float(body + click * Darwin.sin(2 * .pi * 1800 * t)))
+        }
+        // Hat: bright noise, 30 ms.
+        var hatWave: [Float] = []
+        var previous: Float = 0
+        for n in 0 ..< Int(0.09 * Self.rate) {
+            let t = Double(n) / Self.rate
+            let raw = noise()
+            hatWave.append((raw - previous) * Float(Darwin.exp(-t / 0.022)))
+            previous = raw
+        }
+        for kick in kicks {
+            add(kickWave, at: kick.time, gain: kick.onBar ? 0.85 : 0.55)
+            add(hatWave, at: kick.time + 0.5 * sections[kick.section].beat, gain: 0.16)
+        }
+        samples = mix.map { max(-0.98, min(0.98, $0)) }
+    }
+
+    func writeWAV(to url: URL) throws {
+        var data = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8))
+        u32(UInt32(36 + samples.count * 2))
+        data.append(contentsOf: Array("WAVEfmt ".utf8))
+        u32(16); u16(1); u16(1); u32(UInt32(Self.rate)); u32(UInt32(Self.rate) * 2); u16(2); u16(16)
+        data.append(contentsOf: Array("data".utf8))
+        u32(UInt32(samples.count * 2))
+        for sample in samples { u16(UInt16(bitPattern: Int16(sample * 32767))) }
+        try data.write(to: url)
+    }
+}
+
+/// What `SpeakerTap` does with each buffer: one loudness per buffer, then
+/// an onset and a bass onset every 5 ms, stamped when the buffer arrives.
+private struct TapFeed {
+    private var consumed = 0
+    private var lastSlice = 0.0
+    private var lowMemory = 0.0
+    private var lastLow = 0.0
+    private let buffer = 480
+    private let slice = 240
+    private let lowCoef = 0.018
+
+    mutating func feed(_ track: DrumTrack, until time: Double, into meter: inout BeatMeter) {
+        let rate = DrumTrack.rate
+        while Double(consumed + buffer) / rate <= time {
+            let end = min(consumed + buffer, track.samples.count)
+            let arrived = Double(consumed + buffer) / rate
+            var sum = 0.0
+            var sliceSum = 0.0
+            var lowSum = 0.0
+            var inSlice = 0
+            var fluxes: [(Double, Double, Double)] = []
+            for index in consumed ..< consumed + buffer {
+                let sample = index < end ? Double(track.samples[index]) : 0
+                lowMemory += lowCoef * (sample - lowMemory)
+                sum += sample * sample
+                sliceSum += sample * sample
+                lowSum += lowMemory * lowMemory
+                inSlice += 1
+                if inSlice == slice {
+                    let rms = (sliceSum / Double(slice)).squareRoot()
+                    let low = (lowSum / Double(slice)).squareRoot()
+                    let at = arrived - Double(consumed + buffer - index - 1) / rate
+                    fluxes.append((at, max(0, rms - lastSlice), max(0, low - lastLow)))
+                    lastSlice = rms
+                    lastLow = low
+                    sliceSum = 0
+                    lowSum = 0
+                    inSlice = 0
+                }
+            }
+            meter.push(time: arrived, level: (sum / Double(buffer)).squareRoot())
+            for flux in fluxes { meter.addFlux(time: flux.0, value: flux.1) }
+            for flux in fluxes { meter.addLowFlux(time: flux.0, value: flux.2) }
+            consumed += buffer
+        }
+    }
+}
+
+extension ReelStudio {
+    /// The recorded bounce to a drum track at about 77, 107 and 143 BPM.
+    /// Writes `dance-bounce.gif` (the locked bars), a sheet, an MP4 with the
+    /// drums, and the sync between each kick and his flattest frame.
+    func danceBounce() throws {
+        let name = "dance-bounce"
+        let fps = 60.0
+        let track = DrumTrack(lead: 1.0, parts: [(77, 6), (107, 6), (143, 6)], tail: 3.0)
+        let wav = work.appendingPathComponent("\(name).wav")
+        try track.writeWAV(to: wav)
+
+        let rig = Rig(desk: desk, clips: clips, seed: 5)
+        rig.sim.usesRecordedDance = true
+        rig.recording = false
+        rig.wait(2)
+
+        var meter = BeatMeter()
+        var tap = TapFeed()
+        var shots: [Shot] = []
+        var heights: [Double] = []
+        var dancing: [Bool] = []
+        var frameLog = "time,height,dancing,hearing,beat,phase,drive\n"
+        let total = Int((Double(track.samples.count) / DrumTrack.rate * fps).rounded(.down))
+        for frame in 0 ..< total {
+            let now = Double(frame + 1) / fps
+            tap.feed(track, until: now, into: &meter)
+            rig.sim.hear(hearing: meter.hearing, beat: meter.beat, drive: meter.drive, phase: meter.phase, weight: meter.weight)
+            rig.sim.setPointer(nil)
+            rig.sim.advance(frameDt: 1 / fps)
+            let state = rig.sim.renderState
+            shots.append(Shot(state: state, cursor: nil, pressed: false, activity: rig.sim.mind.activity))
+            let ys = state.outline.map(\.y)
+            heights.append((ys.max() ?? 0) - (ys.min() ?? 0))
+            dancing.append(rig.sim.isDancingFromClips)
+            frameLog += String(
+                format: "%.4f,%.2f,%d,%d,%.4f,%.3f,%.2f\n", now, heights.last!, dancing.last! ? 1 : 0,
+                meter.hearing ? 1 : 0, meter.beat, meter.phase, meter.drive
+            )
+        }
+        try frameLog.write(to: work.appendingPathComponent("\(name)-frames.csv"), atomically: true, encoding: .utf8)
+        // Frame k shows the moment (k + 1) / fps.
+        func frameTime(_ index: Double) -> Double { (index + 1) / fps }
+
+        // Sync: each kick against his flattest frame within half a beat.
+        var report = "tempo  kicks  mean(ms)  mean|.|(ms)  worst(ms)  squash\n"
+        var kickLog = "\nEvery kick (time s, section, bar, his flattest frame minus the kick):\n"
+        var summary: [String] = []
+        for (index, section) in track.sections.enumerated() {
+            var offsets: [Double] = []
+            var squashes: [Double] = []
+            for kick in track.kicks where kick.section == index {
+                let lo = max(0, Int(((kick.time - 0.4 * section.beat) * fps).rounded()) - 1)
+                let hi = min(heights.count - 1, Int(((kick.time + 0.4 * section.beat) * fps).rounded()) - 1)
+                guard lo < hi, dancing[lo ... hi].allSatisfy({ $0 }) else {
+                    kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing\n", kick.time, section.bpm, kick.bar + 1)
+                    continue
+                }
+                var best = lo
+                for k in lo ... hi where heights[k] < heights[best] { best = k }
+                var at = Double(best)
+                if best > 0, best < heights.count - 1 {
+                    let a = heights[best - 1], b = heights[best], c = heights[best + 1]
+                    let curve = a - 2 * b + c
+                    if curve > 1e-9 { at += max(-0.5, min(0.5, 0.5 * (a - c) / curve)) }
+                }
+                let offset = (frameTime(at) - kick.time) * 1000
+                let top = heights[lo ... hi].max() ?? 1
+                kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  %+6.1f ms  squash %3.0f%%\n", kick.time, section.bpm, kick.bar + 1, offset, 100 * (1 - heights[best] / max(top, 1e-6)))
+                guard kick.bar >= 2 else { continue }
+                offsets.append(offset)
+                squashes.append(1 - heights[best] / max(top, 1e-6))
+            }
+            guard !offsets.isEmpty else { continue }
+            let mean = offsets.reduce(0, +) / Double(offsets.count)
+            let meanAbs = offsets.map(abs).reduce(0, +) / Double(offsets.count)
+            let worst = offsets.map(abs).max() ?? 0
+            let squash = squashes.reduce(0, +) / Double(squashes.count)
+            let line = String(format: "%3.0f BPM  %3d  %+7.1f  %7.1f  %7.1f  %4.0f%%", section.bpm, offsets.count, mean, meanAbs, worst, squash * 100)
+            report += line + "\n"
+            summary.append(line)
+        }
+        try (report + kickLog).write(to: work.appendingPathComponent("\(name)-sync.txt"), atomically: true, encoding: .utf8)
+        fputs("dance-bounce sync (after the first two bars of each section):\n\(report)", stderr)
+
+        // Pictures: the whole run to the MP4, the locked bars to the GIF.
+        let view = Box(500 - 128, -6, 500 + 128, 138)
+        let compositor = Compositor(renderer: renderer, desk: desk, view: view)
+        let folder = work.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let movie = work.appendingPathComponent("\(name).mp4")
+        let encoder = try MovieEncoder(to: movie, audio: wav, width: compositor.outWidth, height: compositor.outHeight, fps: Int(fps))
+
+        func sectionIndex(at time: Double) -> Int? {
+            track.sections.firstIndex { time >= $0.start && time < $0.end }
+        }
+        func lastKick(before time: Double) -> DrumTrack.Kick? {
+            track.kicks.last { $0.time <= time }
+        }
+        var gifCount = 0
+        // Sheet: one row per tempo at the kick and just after it, then the
+        // slow tempo sinking into its next kick. Keyed by frame index.
+        var sheetWanted: [Int: (cell: Int, caption: String)] = [:]
+        func want(section: Int, bar: Int, phases: [Double], row: Int) {
+            let part = track.sections[section]
+            let kick = track.kicks.filter { $0.section == section && $0.bar == bar }[0]
+            for (column, phase) in phases.enumerated() {
+                let frame = Int(((kick.time + phase * part.beat) * fps).rounded()) - 1
+                sheetWanted[frame] = (row * 4 + column, String(format: "%.0f BPM  %+.2f beat", part.bpm, phase))
+            }
+        }
+        for index in track.sections.indices {
+            want(section: index, bar: 3, phases: [0, 0.08, 0.16, 0.5], row: index)
+        }
+        want(section: 0, bar: 4, phases: [0.3, 0.7, 0.86, 0.95], row: 3)
+        var sheetCells: [Int: CGImage] = [:]
+
+        for (index, shot) in shots.enumerated() {
+            let time = frameTime(Double(index))
+            let section = sectionIndex(at: time)
+            var label = section.map { String(format: "%.0f BPM", track.sections[$0].bpm) } ?? ""
+            if !dancing[index], section != nil { label += "  listening" }
+            var flash = 0.0
+            if let kick = lastKick(before: time) {
+                flash = max(0, 1 - (time - kick.time) / 0.12)
+            }
+            let image = decorate(compositor.frame(shot), label: label, flash: flash)
+            try encoder.add(image)
+            if let section, track.kicks.contains(where: { $0.section == section && $0.bar >= 2 && $0.time <= time }),
+               index % stride3 == 0
+            {
+                writeReelPNG(image, to: folder.appendingPathComponent(String(format: "frame-%04d.png", gifCount)))
+                gifCount += 1
+            }
+            if let wanted = sheetWanted[index] {
+                sheetCells[wanted.cell] = decorate(compositor.frame(shot), label: wanted.caption, flash: 0)
+            }
+        }
+        try encoder.finish()
+        let gif = work.appendingPathComponent("\(name).gif")
+        try encodeGIF(frames: [], folder: folder, to: gif, name: name)
+        writeReelPNG(contactSheet(sheetCells.keys.sorted().compactMap { sheetCells[$0] }), to: work.appendingPathComponent("\(name)-sheet.png"))
+        let size = (try? FileManager.default.attributesOfItem(atPath: gif.path)[.size] as? Int) ?? 0
+        fputs(String(format: "%@: %d GIF frames, %.0f KB; movie %@\n", name, gifCount, Double(size) / 1024, movie.lastPathComponent), stderr)
+    }
+
+    /// The tempo in the corner and a dot that lights on each drum kick.
+    private func decorate(_ image: CGImage, label: String, flash: Double) -> CGImage {
+        let width = image.width
+        let height = image.height
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        )!
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 15, nil)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: CGColor(gray: 0.15, alpha: 0.8)]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: label, attributes: attributes))
+        context.textPosition = CGPoint(x: 14, y: CGFloat(height) - 26)
+        CTLineDraw(line, context)
+        let dot = CGRect(x: CGFloat(width) - 30, y: CGFloat(height) - 30, width: 14, height: 14)
+        context.setFillColor(CGColor(red: 0.2, green: 0.2, blue: 0.25, alpha: 0.18))
+        context.fillEllipse(in: dot)
+        if flash > 0 {
+            context.setFillColor(CGColor(red: 1, green: 0.42, blue: 0.35, alpha: flash))
+            context.fillEllipse(in: dot)
+        }
+        return context.makeImage()!
+    }
+}
+
+/// Raw frames into ffmpeg's stdin, muxed with a WAV into an H.264 MP4.
+private final class MovieEncoder {
+    private let process = Process()
+    private let input = Pipe()
+    private let width: Int
+    private let height: Int
+
+    init(to url: URL, audio: URL, width: Int, height: Int, fps: Int) throws {
+        self.width = width
+        self.height = height
+        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+        guard let ffmpeg = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            throw ReelError.gif(url.lastPathComponent)
+        }
+        try? FileManager.default.removeItem(at: url)
+        process.executableURL = URL(fileURLWithPath: ffmpeg)
+        process.arguments = [
+            "-v", "error", "-y",
+            "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(width)x\(height)", "-r", "\(fps)", "-i", "-",
+            "-i", audio.path,
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
+            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
+            url.path,
+        ]
+        process.standardInput = input
+        try process.run()
+    }
+
+    func add(_ image: CGImage) throws {
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        bytes.withUnsafeMutableBytes { raw in
+            let context = CGContext(
+                data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+            )!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        try input.fileHandleForWriting.write(contentsOf: Data(bytes))
+    }
+
+    func finish() throws {
+        try input.fileHandleForWriting.close()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 { throw ReelError.gif("movie") }
+    }
 }
