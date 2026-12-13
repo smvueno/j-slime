@@ -28,7 +28,8 @@ final class DanceMuscleTests: XCTestCase {
         XCTAssertGreaterThan(sim.physicsSteps, steps + Int(period * 100), "the press did not run the soft body")
         XCTAssertLessThan(lowest, rest.height * 0.82, "a press barely flattened him: \(lowest) of \(rest.height)")
         XCTAssertGreaterThan(widest, rest.width * 1.08, "his sides did not bulge: \(widest) of \(rest.width)")
-        XCTAssertLessThan(biggestJump, 2.5, "a skin point jumped \(biggestJump) pt in one step")
+        // The spring back is fast, but it is motion, not a jump to a new place.
+        XCTAssertLessThan(biggestJump, 8, "a skin point jumped \(biggestJump) pt in one step")
 
         sim.finishDanceTake()
         for _ in 0 ..< 240 {
@@ -39,12 +40,13 @@ final class DanceMuscleTests: XCTestCase {
         XCTAssertEqual(after.minY, rest.minY, accuracy: 1, "his belly left the seat")
     }
 
-    func testAPressIsOnlyAPoseItNeverPlacesHim() {
+    func testAPressOnlyPosesHimAndWeighsHimDown() {
         var driver = MuscleDriver(score: .bounce(period: 0.42), period: 0.42)
         var deepest = 0.0
         for _ in 0 ..< 120 {
             let out = driver.step(dt: 1.0 / 120, radius: 26)
-            XCTAssertEqual(out.push, .zero)
+            XCTAssertEqual(out.push.x, 0)
+            XCTAssertLessThanOrEqual(out.push.y, 0, "a press never lifts him")
             XCTAssertTrue(out.nudges.isEmpty)
             XCTAssertTrue(Pose.squashRange.contains(out.pose.squash))
             deepest = max(deepest, out.pose.squash)

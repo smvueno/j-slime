@@ -1,0 +1,8 @@
+name: dance-bounce
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: bounce
+beats: 1
+hit: 0

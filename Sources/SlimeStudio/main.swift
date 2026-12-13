@@ -13,11 +13,36 @@ let screen = Box(0, 0, 1600, 900)
 let dock = DockShape(box: Box(300, 0, 1100, 70), cornerRadius: 18, sink: 4)
 let world = WorldGeometry(screens: [screen], dock: dock)
 
-print("Recording idle clips into \(clips.path)")
-try ClipStudio.recordTakes(in: clips, world: world) { preview in
-    let drift = String(format: "(%.1f, %.1f)", preview.drift.x, preview.drift.y)
-    let mark = preview.landed ? "landed" : "kept closest"
-    print("\(preview.folder) \(preview.take)  frames=\(preview.frames.count)  drift=\(drift)  \(mark)")
+// `SlimeStudio dances` records only the dance takes. No argument records both.
+let arguments = Set(CommandLine.arguments.dropFirst())
+let idleWanted = arguments.isEmpty || arguments.contains("idle")
+let dancesWanted = arguments.isEmpty || arguments.contains("dances")
+
+if idleWanted {
+    print("Recording idle clips into \(clips.path)")
+    try ClipStudio.recordTakes(in: clips, world: world) { preview in
+        let drift = String(format: "(%.1f, %.1f)", preview.drift.x, preview.drift.y)
+        let mark = preview.landed ? "landed" : "kept closest"
+        print("\(preview.folder) \(preview.take)  frames=\(preview.frames.count)  drift=\(drift)  \(mark)")
+        saveGIF(preview)
+    }
+}
+if dancesWanted {
+    print("Recording dance takes into \(clips.path)")
+    try ClipStudio.recordDances(in: clips, world: world) { report in
+        let line = String(
+            format: "%@ %@  frames=%d  seam=%.2f pt  drift=(%.1f, %.1f)  squash=%.0f%%",
+            report.folder, report.take, report.preview.frames.count, report.seam,
+            report.drift.x, report.drift.y, report.squash * 100
+        )
+        print(line)
+        if report.seam >= 1.5 { print("  seam is over 1.5 pt") }
+        saveGIF(report.preview)
+    }
+}
+print("GIFs are in \(gifs.path)")
+
+func saveGIF(_ preview: ClipPreview) {
     let url = gifs.appendingPathComponent("\(preview.folder)-\(preview.take).gif")
     do {
         try writeGIF(preview, to: url)
@@ -25,7 +50,6 @@ try ClipStudio.recordTakes(in: clips, world: world) { preview in
         fputs("GIF \(url.lastPathComponent): \(error)\n", stderr)
     }
 }
-print("GIFs are in \(gifs.path)")
 
 func repoRoot() -> URL {
     var url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)

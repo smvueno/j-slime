@@ -176,3 +176,184 @@ private func capture(
         take: ClipTake(name: take, frames: samples)
     )
 }
+
+// MARK: - Dance takes
+
+/// How one recorded dance take came out.
+public struct DanceTakeReport: Sendable {
+    public var folder: String
+    public var take: String
+    /// Mean skin gap, in points, between the end of the steady loop and its
+    /// first frame, before the baked blend closes it.
+    public var seam: Double
+    /// Where the hit frame's centroid sits against the seat he started on.
+    public var drift: Vec2
+    /// Height of the flattest frame against the tallest, 0 to 1.
+    public var squash: Double
+    public var preview: ClipPreview
+}
+
+extension ClipStudio {
+    /// Seconds per beat each dance band is recorded at. Playback stretches
+    /// a band by at most 0.8 to 1.25 times.
+    public static let danceBands: [(label: String, period: Double)] = [
+        ("b42", 0.42), ("b56", 0.56), ("b78", 0.78),
+    ]
+    /// Same timing, two sizes, so the frames line up and can be mixed.
+    public static let danceStrengths: [(label: String, strength: Double)] = [
+        ("soft", 0.7), ("strong", 1.0),
+    ]
+    /// A take runs this many loops of the score before a loop may be kept,
+    /// so the motion has settled into a steady repeat. The next few loops
+    /// are candidates, and the one that closes best is kept.
+    static let danceLoops = 6
+    static let danceCandidates = 5
+
+    /// Kick times, in seconds, of the loops a take may be cut from.
+    static func danceKicks(loop: Double) -> [Double] {
+        (0 ..< danceCandidates).map { Double(danceLoops - 1 + $0) * loop }
+    }
+    /// Frames at the end of a take that are bent onto frame 0.
+    static let danceSeamFrames = 4
+
+    /// Records every dancing card whose move has a score. Idle cards are left alone.
+    public static func recordDances(
+        in root: URL,
+        world: WorldGeometry,
+        onTake: (DanceTakeReport) -> Void = { _ in }
+    ) throws {
+        let library = try ClipLibrary.load(from: root)
+        let cards = library.cards
+            .filter { $0.kind == .clip && $0.situation == .dancing && $0.move != nil }
+            .sorted { $0.name < $1.name }
+        for card in cards {
+            guard let move = card.move, let score = danceScore(move) else { continue }
+            let folder = root.appendingPathComponent(card.name, isDirectory: true)
+            for band in danceBands {
+                for size in danceStrengths {
+                    let name = "take-\(band.label)-\(size.label)"
+                    let recorded = recordDanceTake(
+                        score: score(band.period),
+                        period: band.period,
+                        strength: size.strength,
+                        folder: card.name,
+                        take: name,
+                        world: world
+                    )
+                    try recorded.take.write(to: folder.appendingPathComponent(name))
+                    onTake(recorded.report)
+                }
+            }
+        }
+    }
+
+    static func danceScore(_ move: String) -> ((Double) -> MuscleScore)? {
+        switch move {
+        case "bounce": MuscleScore.bounce(period:)
+        default: nil
+        }
+    }
+
+    /// One take: a fresh seat, the score for six loops, then the last loop
+    /// cut from his flattest frame (the kick) and resampled to 60 fps.
+    static func recordDanceTake(
+        score: MuscleScore,
+        period: Double,
+        strength: Double,
+        folder: String,
+        take: String,
+        world: WorldGeometry
+    ) -> (take: ClipTake, report: DanceTakeReport) {
+        let sim = SlimeSimulation(world: world, radius: 26, seed: 11)
+        sim.prepareDanceTake(score, period: period, strength: strength)
+        let home = sim.skinCentroid
+        let rate = 120.0
+        let loop = score.loopBeats * period
+        let total = Int(((danceKicks(loop: loop).last ?? 0) + loop * 1.4) * rate)
+        var positions: [[Vec2]] = [sim.skinPositions.map { $0 - home }]
+        var velocities: [[Vec2]] = [sim.skinVelocities]
+        for _ in 0 ..< total {
+            sim.advance(frameDt: 1 / rate)
+            positions.append(sim.skinPositions.map { $0 - home })
+            velocities.append(sim.skinVelocities)
+        }
+        sim.finishDanceTake()
+
+        let count = max(2, Int((loop * 60).rounded()))
+        func sample(_ time: Double) -> ClipFrame {
+            let at = time * rate
+            let i = min(positions.count - 2, Int(at))
+            let mix = min(1, max(0, at - Double(i)))
+            return ClipFrame(
+                positions: zip(positions[i], positions[i + 1]).map { $0 + ($1 - $0) * mix },
+                velocities: zip(velocities[i], velocities[i + 1]).map { $0 + ($1 - $0) * mix }
+            )
+        }
+        func gap(_ a: [Vec2], _ b: [Vec2]) -> Double {
+            zip(a, b).reduce(0.0) { $0 + ($1.0 - $1.1).length } / Double(max(a.count, 1))
+        }
+        // Every loop is cut on a kick, the moment a press lets go. A soft
+        // body never repeats exactly, so the loop that closes best wins.
+        var start = 0.0
+        var seam = Double.infinity
+        for kick in danceKicks(loop: loop) {
+            let closes = gap(sample(kick + loop).positions, sample(kick).positions)
+            if closes < seam {
+                seam = closes
+                start = kick
+            }
+        }
+        var frames = (0 ..< count).map { sample(start + Double($0) * loop / Double(count)) }
+        let end = sample(start + loop)
+        let first = frames[0]
+        // Bend the last few frames onto frame 0, so the wrap has no step.
+        let blend = min(danceSeamFrames, count - 1)
+        for j in 0 ..< blend {
+            let index = count - blend + j
+            let t = Double(j + 1) / Double(blend + 1)
+            let weight = t * t * (3 - 2 * t)
+            frames[index].positions = zip(frames[index].positions, zip(first.positions, end.positions))
+                .map { $0 + ($1.0 - $1.1) * weight }
+            frames[index].velocities = zip(frames[index].velocities, zip(first.velocities, end.velocities))
+                .map { $0 + ($1.0 - $1.1) * weight }
+        }
+        let clip = ClipTake(name: take, fps: 60, frames: frames)
+
+        let heights = frames.map { height($0.positions) }
+        let tallest = heights.max() ?? 1
+        let squash = 1 - (heights.min() ?? tallest) / max(tallest, 1e-6)
+        let centroid = first.positions.reduce(Vec2.zero) { $0 + $1 } / Double(first.positions.count)
+        var pictures: [ClipPreviewFrame] = []
+        for frame in frames {
+            sim.installSkin(positions: frame.positions.map { $0 + home }, velocities: frame.velocities)
+            let state = sim.renderState
+            pictures.append(ClipPreviewFrame(outline: state.outline, face: state.face, blink: state.blink))
+        }
+        let report = DanceTakeReport(
+            folder: folder,
+            take: take,
+            seam: seam,
+            drift: centroid,
+            squash: squash,
+            preview: ClipPreview(
+                folder: folder,
+                take: take,
+                dockTop: world.dock?.solidBox.maxY ?? 0,
+                frames: pictures,
+                drift: centroid,
+                landed: abs(centroid.x) < 18 && abs(centroid.y) < 18
+            )
+        )
+        return (clip, report)
+    }
+
+    private static func height(_ points: [Vec2]) -> Double {
+        var lo = Double.infinity
+        var hi = -Double.infinity
+        for p in points {
+            lo = min(lo, p.y)
+            hi = max(hi, p.y)
+        }
+        return hi - lo
+    }
+}

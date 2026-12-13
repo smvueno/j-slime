@@ -28,7 +28,7 @@ struct MuscleScore: Equatable, Sendable {
     /// Loops every beat. Presses before the kick and lets go on it, so his
     /// flattest moment is the kick and he springs up after it.
     ///
-    /// The press lasts about the same time at every tempo (0.18 s): the pose
+    /// The press lasts about the same time at every tempo (0.14 s): the pose
     /// pulls his shape slowly, so a press of a fixed share of the beat is
     /// a dent at a fast tempo and a long flat hold at a slow one.
     static func bounce(period: Double) -> MuscleScore {
@@ -41,7 +41,7 @@ struct MuscleScore: Equatable, Sendable {
     }
 
     static let bounceDepth = 0.45
-    static let bouncePress = 0.18
+    static let bouncePress = 0.14
 }
 
 /// What the muscles ask of the body for one physics step.
@@ -70,9 +70,15 @@ struct MuscleDriver: Sendable {
     private var loop = 0
 
     static let attack = 0.04
+    /// While a press holds, his weight sinks into the seat: a downward pull
+    /// of this many radii per second squared at squash 1. The pose alone
+    /// pulls him into an ellipse that lifts off at the edges. The weight
+    /// spreads his belly flat on the Dock and bulges his sides.
+    static let heave = 3000.0
 
     private struct ActivePress {
         var depth: Double
+        var start: Double
         var end: Double
     }
 
@@ -94,7 +100,6 @@ struct MuscleDriver: Sendable {
     }
 
     mutating func step(dt: Double, radius: Double) -> MuscleOutput {
-        _ = radius
         // Fire every cue whose moment has come.
         while !cues.isEmpty {
             let cue = cues[nextCue]
@@ -103,7 +108,7 @@ struct MuscleDriver: Sendable {
             switch cue.muscle {
             case let .press(depth, hold):
                 let d = Self.pressDepth(depth, strength: cue.strength * strength)
-                presses.append(ActivePress(depth: d, end: due + hold * period))
+                presses.append(ActivePress(depth: d, start: due, end: due + hold * period))
             }
             nextCue += 1
             if nextCue >= cues.count {
@@ -116,6 +121,8 @@ struct MuscleDriver: Sendable {
         let rate = 1 - Darwin.exp(-max(dt, 0) / Self.attack)
         squash += (goal - squash) * rate
         time += max(dt, 0)
-        return MuscleOutput(pose: Pose(squash: squash).clamped(), push: .zero, nudges: [])
+        // The weight follows the pose, so it eases off with the same 40 ms.
+        let push = Vec2(0, -Self.heave * radius * squash * max(dt, 0))
+        return MuscleOutput(pose: Pose(squash: squash).clamped(), push: push, nudges: [])
     }
 }
