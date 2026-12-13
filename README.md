@@ -7,7 +7,7 @@
 <p align="center">A tiny black slime pet that lives on top of the macOS Dock.</p>
 
 <p align="center">
-  <img src="docs/media/dance.gif" alt="Slime dancing on the Dock" width="480">
+  <img src="docs/media/poke.gif" alt="Slime hopping out of the pointer's way on the Dock" width="480">
 </p>
 
 <p align="center">
@@ -30,12 +30,12 @@ He is a small, soft, slightly curious blob who sits on your Dock and keeps you c
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/media/squish.gif" alt="Slime squishing" width="360"><br>Squishing like real goo</td>
-    <td align="center"><img src="docs/media/hops.gif" alt="Slime hopping" width="360"><br>Little happy hops</td>
+    <td align="center"><img src="docs/media/sit.gif" alt="Slime sitting on the Dock and looking around" width="360"><br>Sits, looks around, wiggles</td>
+    <td align="center"><img src="docs/media/nap.gif" alt="Slime napping on the Dock" width="360"><br>Naps when left alone</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/media/nap.gif" alt="Slime napping" width="360"><br>A quiet nap when alone</td>
-    <td align="center"><img src="docs/media/bounce.gif" alt="Slime bouncing" width="360"><br>A happy bounce</td>
+    <td align="center"><img src="docs/media/throw.gif" alt="Slime thrown off the Dock, then hopping back" width="360"><br>Thrown, dizzy, hops back home</td>
+    <td align="center"><img src="docs/media/happy.gif" alt="Slime smiling while the pointer pets him" width="360"><br>Smiles when you pet him</td>
   </tr>
 </table>
 
