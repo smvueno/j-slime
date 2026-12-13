@@ -1,0 +1,6 @@
+name: stay-still
+kind: clip
+situation: leftAlone
+weight: 0.24
+repeat: no
+action: stayStill

@@ -1,0 +1,6 @@
+name: happy-bounce
+kind: clip
+situation: leftAlone
+weight: 0.10
+repeat: no
+action: happyBounce

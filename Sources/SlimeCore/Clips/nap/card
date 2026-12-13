@@ -1,0 +1,6 @@
+name: nap
+kind: clip
+situation: leftAlone
+weight: 0.12
+repeat: no
+action: nap

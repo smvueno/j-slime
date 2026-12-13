@@ -1,0 +1,6 @@
+name: excited-hop
+kind: clip
+situation: leftAlone
+weight: 0.14
+repeat: no
+action: excitedHop

@@ -1,0 +1,5 @@
+name: dock-hit
+kind: physics
+situation: dockHitsHim
+weight: 1
+repeat: yes

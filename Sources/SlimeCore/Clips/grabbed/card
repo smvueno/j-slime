@@ -1,0 +1,5 @@
+name: grabbed
+kind: physics
+situation: grabbed
+weight: 1
+repeat: yes

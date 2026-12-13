@@ -1,0 +1,5 @@
+name: left-the-seat
+kind: physics
+situation: leftTheSeat
+weight: 1
+repeat: yes

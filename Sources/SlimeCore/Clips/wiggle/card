@@ -1,0 +1,6 @@
+name: wiggle
+kind: clip
+situation: leftAlone
+weight: 0.16
+repeat: no
+action: wiggle

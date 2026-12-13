@@ -1,0 +1,5 @@
+name: world-moved
+kind: physics
+situation: worldMoved
+weight: 1
+repeat: yes

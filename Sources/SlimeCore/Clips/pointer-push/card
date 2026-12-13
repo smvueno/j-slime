@@ -1,0 +1,5 @@
+name: pointer-push
+kind: physics
+situation: pointerPushingDock
+weight: 1
+repeat: yes
