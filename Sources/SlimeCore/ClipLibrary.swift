@@ -9,6 +9,9 @@ public enum ClipSituation: String, CaseIterable, Sendable {
     case worldMoved
     case leftTheSeat
     case leftAlone
+    /// Music is playing. A dance card offers a recorded move, and the beat,
+    /// not the chooser's order, decides when it plays.
+    case dancing
 
     /// First match wins. Grab beats a wiggle, and a wiggle never has to say so.
     public static let winningOrder: [ClipSituation] = [
@@ -78,6 +81,7 @@ public struct ClipMoment: Equatable, Sendable {
         case .worldMoved: worldMoved
         case .leftTheSeat: leftTheSeat
         case .leftAlone: leftAlone
+        case .dancing: false
         }
     }
 }
@@ -207,6 +211,12 @@ public struct ClipCard: Equatable, Sendable {
     public var allowsRepeat: Bool
     public var action: ClipAction?
     public var takes: [ClipTake]
+    /// A dance card names its move instead of an idle action.
+    public var move: String?
+    /// How many beats one take covers before it loops.
+    public var beats: Double?
+    /// Beat inside the take where the kick lands. Frame 0 when it is 0.
+    public var hit: Double?
 
     public init(
         name: String,
@@ -215,7 +225,10 @@ public struct ClipCard: Equatable, Sendable {
         weight: Double,
         allowsRepeat: Bool,
         action: ClipAction?,
-        takes: [ClipTake]
+        takes: [ClipTake],
+        move: String? = nil,
+        beats: Double? = nil,
+        hit: Double? = nil
     ) {
         self.name = name
         self.kind = kind
@@ -224,6 +237,9 @@ public struct ClipCard: Equatable, Sendable {
         self.allowsRepeat = allowsRepeat
         self.action = action
         self.takes = takes
+        self.move = move
+        self.beats = beats
+        self.hit = hit
     }
 }
 
@@ -410,7 +426,10 @@ func parseCard(_ text: String, folder: URL) -> ClipCard? {
     let allowsRepeat = repeatFlag == "yes"
     guard allowsRepeat || repeatFlag == "no" else { return nil }
     let action = fields["action"].flatMap(ClipAction.init(rawValue:))
-    if kind == .clip, action == nil { return nil }
+    let move = fields["move"].flatMap { $0.isEmpty ? nil : $0 }
+    if kind == .clip, action == nil, move == nil { return nil }
+    let beats = fields["beats"].flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    let hit = fields["hit"].flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil }
     var takes: [ClipTake] = []
     if kind == .clip {
         let files = (try? FileManager.default.contentsOfDirectory(
@@ -432,7 +451,10 @@ func parseCard(_ text: String, folder: URL) -> ClipCard? {
         weight: weight,
         allowsRepeat: allowsRepeat,
         action: action,
-        takes: takes
+        takes: takes,
+        move: move,
+        beats: beats,
+        hit: hit
     )
 }
 
