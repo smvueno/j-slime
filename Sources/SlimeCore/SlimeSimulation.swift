@@ -387,7 +387,7 @@ public final class SlimeSimulation {
         hadMindPushDuringLastAdvance = false
         lastMindPush = .zero
 
-        if playDanceFrame(frameDt: frameDt) {
+        if playAnyDanceFrame(frameDt: frameDt) {
             accumulator = 0
             lastStepCount = 0
             worldMoved = false
@@ -671,6 +671,8 @@ public final class SlimeSimulation {
             return play.action
         case .blend(let blend):
             return blend.action
+        case .dance:
+            return nil
         }
     }
 
@@ -696,6 +698,8 @@ public final class SlimeSimulation {
             return max(0, play.take.duration - play.time)
         case .blend(let blend):
             return max(0, Self.clipBlendDuration - blend.age)
+        case .dance:
+            return 0
         }
     }
 
@@ -799,6 +803,8 @@ public final class SlimeSimulation {
         case physics
         case clip(PlayingClip)
         case blend(BlendingClip)
+        /// A recorded dance move, played on the beat.
+        case dance(DancingClip)
     }
 
     /// True when this display frame was drawn from a clip. False means the
@@ -806,6 +812,10 @@ public final class SlimeSimulation {
     private func playClipFrame(frameDt: Double, pointerOnBody: Bool, pointerInDock: Bool) -> Bool {
         switch clipMode {
         case .physics:
+            return false
+        case .dance:
+            // Only the dance path plays a dance. Anything else hands him to physics.
+            leaveClip()
             return false
         case .blend(var blend):
             clipClock += frameDt
@@ -949,6 +959,9 @@ public final class SlimeSimulation {
 
     private func leaveClip() {
         guard isPlayingClip else { return }
+        if case .dance = clipMode {
+            dance = MusicDance()
+        }
         clipMode = .physics
         calmSitTime = 0
         dockProbeUntil = -1
@@ -1220,6 +1233,237 @@ public final class SlimeSimulation {
             previous = index
         }
         return inside
+    }
+
+    // MARK: - Recorded dance
+
+    /// Internal switch: the dance plays recorded moves (`dancing` cards)
+    /// instead of reshaping a frozen sit by formula. The shipped app leaves
+    /// it off until the owner approves the moves. The film and tests set it.
+    public var usesRecordedDance = false
+
+    /// One recorded move on the beat. Soft and strong takes have the same
+    /// timing, so their frames are mixed point by point.
+    private struct DancingClip {
+        var soft: ClipTake
+        var strong: ClipTake
+        /// Seconds per beat the takes were recorded at.
+        var recordedBeat: Double
+        var takeBeats: Double
+        var hit: Double
+        var seat: Vec2
+        /// 0 is the soft take, 1 the strong one.
+        var size: Double
+        /// Beat count drawn last frame.
+        var beats: Double
+        /// Seconds per beat used last frame.
+        var period: Double
+        /// Skin to blend from, at the start or at a change of band.
+        var fromPositions: [Vec2]?
+        var fromVelocities: [Vec2]?
+        var blendAge: Double
+        /// The music stopped: play on to the next seam, then hand over.
+        var ending: Bool
+    }
+
+    /// Where the dance is inside its take, in frames, or nil when no
+    /// recorded dance is playing. Tests read this to check the kick.
+    var danceFrame: Double? {
+        guard case .dance(let move) = clipMode else { return nil }
+        let take = move.strong
+        return unitValue((move.beats - move.hit) / move.takeBeats) * Double(take.frames.count)
+    }
+
+    var isDancingFromClips: Bool {
+        if case .dance = clipMode { return true }
+        return false
+    }
+
+    private func playAnyDanceFrame(frameDt: Double) -> Bool {
+        if usesRecordedDance, recordedDanceCard() != nil {
+            return playRecordedDance(frameDt: frameDt)
+        }
+        return playDanceFrame(frameDt: frameDt)
+    }
+
+    private func recordedDanceCard() -> ClipCard? {
+        clipLibrary?.cards.first { card in
+            card.kind == .clip && card.situation == .dancing && card.move == "bounce"
+                && card.takes.count >= 2
+        }
+    }
+
+    private func playRecordedDance(frameDt: Double) -> Bool {
+        if case .dance(var move) = clipMode {
+            if body.isGrabbed || worldMoved || danceInterruptedWhilePlaying() {
+                leaveClip()
+                return false
+            }
+            if hearing, !move.ending {
+                _ = dance.step(dt: frameDt, beat: beat, hearing: true, drive: drive, phase: phase, weight: weight)
+                move.period = dance.bodyBeatSeconds
+                let heard = dance.beatCount
+                // A new band waits for a kick, then blends across.
+                if let better = betterBand(for: move.period, current: move.recordedBeat),
+                   floor(heard / move.takeBeats) > floor(move.beats / move.takeBeats),
+                   let card = recordedDanceCard(),
+                   let takes = danceTakes(card, band: better)
+                {
+                    move.soft = takes.soft
+                    move.strong = takes.strong
+                    move.recordedBeat = better
+                    move.fromPositions = body.positions
+                    move.fromVelocities = body.velocities
+                    move.blendAge = 0
+                }
+                move.beats = heard
+            } else {
+                move.ending = true
+                let next = move.beats + frameDt / max(move.period, 0.05)
+                let loops = floor((move.beats - move.hit) / move.takeBeats)
+                if floor((next - move.hit) / move.takeBeats) > loops {
+                    // Back at the seam: physics takes over with this frame's motion.
+                    move.beats = (loops + 1) * move.takeBeats + move.hit
+                    showDance(&move, dt: frameDt)
+                    leaveClip()
+                    return true
+                }
+                move.beats = next
+            }
+            showDance(&move, dt: frameDt)
+            clipMode = .dance(move)
+            return true
+        }
+
+        if !hearing {
+            dance = MusicDance()
+            return false
+        }
+        if body.isGrabbed { return false }
+        // The beat is followed every frame he hears it, so the clock is
+        // already locked when his body joins.
+        _ = dance.step(dt: frameDt, beat: beat, hearing: true, drive: drive, phase: phase, weight: weight)
+        if dance.isListening { return false }
+        if danceInterrupted() { return false }
+        guard stillSeated(body.positions), bodyReadyToDance() || isPlayingClip else { return false }
+        guard let card = recordedDanceCard() else { return false }
+        let period = dance.bodyBeatSeconds
+        let band = nearestBand(for: period)
+        guard let takes = danceTakes(card, band: band) else { return false }
+        if isPlayingClip { leaveClip() }
+        sitAnchor = nil
+        captureSitAnchor()
+        let from = body.positions
+        let fromVelocities = body.velocities
+        var move = DancingClip(
+            soft: takes.soft,
+            strong: takes.strong,
+            recordedBeat: band,
+            takeBeats: card.beats ?? 1,
+            hit: card.hit ?? 0,
+            seat: .zero,
+            size: danceSizeGoal(),
+            beats: dance.beatCount,
+            period: period,
+            fromPositions: from,
+            fromVelocities: fromVelocities,
+            blendAge: 0,
+            ending: false
+        )
+        move.seat = pinnedSeat(for: takes.strong)
+        showDance(&move, dt: frameDt)
+        clipMode = .dance(move)
+        return true
+    }
+
+    /// Grab and world moves are checked by the caller. The Dock biting into
+    /// the played skin, or the pointer in the hop zone, hands him to physics.
+    private func danceInterruptedWhilePlaying() -> Bool {
+        let contact = playbackDock(body.positions)
+        if contact.overlapping { return true }
+        return pointerPushes(contact)
+    }
+
+    private func showDance(_ move: inout DancingClip, dt: Double) {
+        let goal = danceSizeGoal()
+        move.size += (goal - move.size) * min(1, max(dt, 0) / 0.5)
+        let u = unitValue((move.beats - move.hit) / move.takeBeats)
+        let soft = loopSample(move.soft, at: u)
+        let strong = loopSample(move.strong, at: u)
+        let size = min(1, max(0, move.size))
+        // Velocities were recorded at the band's own tempo.
+        let speed = move.recordedBeat / max(move.period, 0.05)
+        var positions = zip(soft.positions, strong.positions).map { move.seat + $0 + ($1 - $0) * size }
+        var velocities = zip(soft.velocities, strong.velocities).map { ($0 + ($1 - $0) * size) * speed }
+        if let from = move.fromPositions, let fromV = move.fromVelocities, from.count == positions.count {
+            move.blendAge += min(max(dt, 0), Self.maxPresentedClipStep)
+            let t = min(1, move.blendAge / Self.clipBlendDuration)
+            let amount = t * t * (3 - 2 * t)
+            positions = mix(from, positions, amount)
+            velocities = mix(fromV, velocities, amount)
+            if t >= 1 {
+                move.fromPositions = nil
+                move.fromVelocities = nil
+            }
+        }
+        adoptClip(positions, velocities)
+        // The eyes dip a little as he flattens and lift as he springs up.
+        let centroid = positions.reduce(Vec2.zero) { $0 + $1 } / Double(max(positions.count, 1))
+        let rise = (centroid.y - move.seat.y) / max(body.radius, 1)
+        let look = Vec2(0, min(0.3, max(0, 0.2 + 0.5 * rise)))
+        mind.wearDanceLook(look)
+        mind.advanceFace(dt: dt)
+    }
+
+    /// A frame between two recorded frames. The last frame runs on into frame 0.
+    private func loopSample(_ take: ClipTake, at u: Double) -> ClipFrame {
+        let count = take.frames.count
+        guard count > 0 else { return ClipFrame(positions: [], velocities: []) }
+        let at = unitValue(u) * Double(count)
+        let index = min(count - 1, Int(at))
+        let next = (index + 1) % count
+        let t = at - Double(index)
+        let a = take.frames[index]
+        let b = take.frames[next]
+        return ClipFrame(
+            positions: zip(a.positions, b.positions).map { $0 + ($1 - $0) * t },
+            velocities: zip(a.velocities, b.velocities).map { $0 + ($1 - $0) * t }
+        )
+    }
+
+    /// Soft for a thin hit, strong for a hard kick. A fuller chorus leans strong.
+    private func danceSizeGoal() -> Double {
+        let push = drive * min(1.2, max(0.8, weight))
+        return min(1, max(0, (push - 0.2) / 0.6))
+    }
+
+    private static let danceBandBeats = ClipStudio.danceBands.map(\.period)
+
+    /// The band closest to this beat, by ratio.
+    private func nearestBand(for period: Double) -> Double {
+        Self.danceBandBeats.min { abs(Darwin.log(period / $0)) < abs(Darwin.log(period / $1)) } ?? 0.56
+    }
+
+    /// A different band only when the current one would have to stretch
+    /// past 0.8 to 1.25 times and another band is closer.
+    private func betterBand(for period: Double, current: Double) -> Double? {
+        let stretch = period / current
+        guard stretch < 0.8 || stretch > 1.25 else { return nil }
+        let nearest = nearestBand(for: period)
+        return nearest == current ? nil : nearest
+    }
+
+    private func danceTakes(_ card: ClipCard, band: Double) -> (soft: ClipTake, strong: ClipTake)? {
+        guard let label = ClipStudio.danceBands.first(where: { $0.period == band })?.label else { return nil }
+        let soft = card.takes.first { $0.name == "take-\(label)-soft" }
+        let strong = card.takes.first { $0.name == "take-\(label)-strong" }
+        guard let soft, let strong, soft.frames.count == strong.frames.count, !soft.frames.isEmpty else { return nil }
+        return (soft, strong)
+    }
+
+    private func unitValue(_ value: Double) -> Double {
+        let wrapped = value - floor(value)
+        return wrapped < 0 ? wrapped + 1 : wrapped
     }
 
     /// The seated skin a dance rebuilds from. `local` is relative to the centroid.

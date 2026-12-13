@@ -89,6 +89,13 @@ public struct MusicDance: Sendable {
 
     public init() {}
 
+    /// Beat count. Whole numbers are the kicks, locked to the phase heard.
+    var beatCount: Double { beats }
+    /// Seconds per body beat, after the double-time rule.
+    var bodyBeatSeconds: Double { bodyBeat }
+    /// True while he only listens with his eyes, before the body joins.
+    var isListening: Bool { move == nil || move == .eyes }
+
     public mutating func step(
         dt: Double,
         beat: Double,
