@@ -114,7 +114,7 @@ final class DanceMovesTests: XCTestCase {
 
     // MARK: - Fist pump
 
-    func testPumpPushesATentPeakUpAndOutOnTheTwoOfEachBar() throws {
+    func testPumpPushesAThickFistOutOnThreeKicksThenTheOtherSide() throws {
         let card = try playsLikeADance("pump", beats: 8, leavesTheBar: false)
         let idle = try XCTUnwrap(try ClipLibrary.load(from: clipsRoot()).cards.first { $0.name == "stay-still" })
         let idleHeights = idle.takes.flatMap { $0.frames.map { height($0.positions) } }
@@ -122,38 +122,44 @@ final class DanceMovesTests: XCTestCase {
         for take in card.takes {
             let n = take.frames.count
             let perBeat = Double(n) / 8
-            let right = take.frames.map { reach($0.positions, side: 1) }
-            let left = take.frames.map { reach($0.positions, side: -1) }
-            let usualRight = right.sorted()[n / 2]
-            let usualLeft = left.sorted()[n / 2]
-            // His right fist on the 2 of the first bar, his left on the 2 of the second.
-            for (side, beat, reachOut, usualOut, reachOther, usualOther) in [
-                ("right", 1.0, right, usualRight, left, usualLeft),
-                ("left", 5.0, left, usualLeft, right, usualRight),
-            ] {
-                let window = Int((beat - 1) * perBeat) ..< Int((beat + 1) * perBeat)
-                let peak = window.max { reachOut[$0] < reachOut[$1] } ?? 0
-                XCTAssertLessThanOrEqual(abs(Double(peak) - beat * perBeat), 0.2 * perBeat,
-                                         "\(take.name): the \(side) fist peaks off the kick")
-                XCTAssertGreaterThan(reachOut[peak] - usualOut, 3, "\(take.name): the \(side) fist hardly shows")
-                // The volume comes from somewhere: his other side gives.
-                XCTAssertLessThan(reachOther[peak], usualOther, "\(take.name): the \(side) fist adds to him")
+            func frame(_ beat: Double) -> Int { (Int((beat * perBeat).rounded()) % n + n) % n }
+            // His right fist on the last three kicks of the bar, his left on the next bar's.
+            for beat in [1.0, 2, 3, 5, 6, 7] {
+                let side: Double = beat < 4 ? 1 : -1
+                let before = frame(beat - 0.5)
+                let window = (Int(((beat - 0.5) * perBeat).rounded()) ... Int(((beat + 0.5) * perBeat).rounded())).map { (($0 % n) + n) % n }
+                let out = window.map { reach(take.frames[$0].positions, side: side) }
+                let best = out.indices.max { out[$0] < out[$1] } ?? 0
+                let peak = window[best]
+                let offBeat = Double(best) / perBeat - 0.5
+                XCTAssertLessThanOrEqual(abs(offBeat), 0.2, "\(take.name) beat \(beat): the fist peaks off the kick")
+                // Out on the kick, back in between.
+                XCTAssertGreaterThan(out[best] - reach(take.frames[before].positions, side: side), 4,
+                                     "\(take.name) beat \(beat): the fist hardly shows")
+                // A thick knob: several skin points push out together, not one spike.
+                let wide = thickness(take.frames[before].positions, take.frames[peak].positions)
+                XCTAssertGreaterThanOrEqual(wide, 5, "\(take.name) beat \(beat): the fist is a spike")
             }
-            // Between pumps he sits as tall as his idle sit.
+            // While he changes hands, as tall as his idle sit.
             let between = take.frames.indices.filter {
                 let beat = Double($0) / perBeat
-                return (2.5 ..< 4.5).contains(beat) || (6.5 ..< 8).contains(beat)
+                return (3.6 ..< 4.6).contains(beat) || beat >= 7.6 || beat < 0.6
             }
             let heights = between.map { height(take.frames[$0].positions) }.sorted()
-            XCTAssertEqual(heights[heights.count / 2], sit, accuracy: 2, "\(take.name) sits off his idle height between pumps")
+            XCTAssertEqual(heights[heights.count / 2], sit, accuracy: 2, "\(take.name) sits off his idle height")
         }
-        // The fist itself is the same in both: under the skin's stretch limit
-        // it only rounds his shoulder. The strong take bounces harder between.
         try strongerIsBigger(card) { frames in
-            let perBeat = Double(frames.count) / 8
-            let between = frames.indices.filter { (2.5 ..< 4.5).contains(Double($0) / perBeat) }
-            return self.spread(between.map { self.height(frames[$0].positions) })
+            frames.map { max(self.reach($0.positions, side: 1), self.reach($0.positions, side: -1)) }.max() ?? 0
         }
+    }
+
+    /// How many skin points stand at least 3 pt further from his middle in
+    /// `after` than in `before`.
+    private func thickness(_ before: [Vec2], _ after: [Vec2]) -> Int {
+        func centre(_ ps: [Vec2]) -> Vec2 { ps.reduce(Vec2.zero) { $0 + $1 } / Double(max(ps.count, 1)) }
+        let a = centre(before)
+        let b = centre(after)
+        return zip(before, after).filter { ($0.1 - b).length - ($0.0 - a).length > 3 }.count
     }
 
     // MARK: - Helpers

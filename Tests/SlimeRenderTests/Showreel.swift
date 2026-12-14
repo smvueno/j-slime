@@ -1217,7 +1217,7 @@ private enum DanceSignature {
     var crosses: Bool { self == .leanRight }
 
     /// How many alike moments one take holds.
-    var repeatsInTake: Int { self == .fistReach ? 2 : 1 }
+    var repeatsInTake: Int { self == .fistReach ? 8 : 1 }
 
     init(move: String) {
         switch move {
@@ -1279,8 +1279,8 @@ extension ReelStudio {
             throw ReelError.gif("no \(name) card")
         }
         let signature = DanceSignature(move: move)
-        // The fist pump's two fists, one each bar, look alike to the
-        // signature, so its sync repeats every bar, half the take.
+        // The fist pump's fists, one on most kicks, look alike to the
+        // signature, so its sync repeats every beat.
         let takeBeats = (card.beats ?? 1) / Double(signature.repeatsInTake)
         let loopKicks = max(1, Int(takeBeats.rounded()))
 
@@ -1407,6 +1407,13 @@ extension ReelStudio {
                     parity = scores.indices.max { scores[$0] < scores[$1] } ?? 0
                 }
                 var offsets: [Double] = []
+                // The fist pump rests one kick a bar while he changes hands:
+                // only the kicks with a fist out count.
+                var fistLine = -Double.infinity
+                if signature == .fistReach {
+                    let values = kicks.filter { ($0.bar < barsPerHalf) == strongHalf }.compactMap { peak($0)?.value }
+                    if let hi = values.max(), let lo = values.min() { fistLine = (hi + lo) / 2 }
+                }
                 for (k, kick) in kicks.enumerated() where k % loopKicks == parity {
                     let barInHalf = strongHalf ? kick.bar : kick.bar - barsPerHalf
                     guard (kick.bar < barsPerHalf) == strongHalf else { continue }
@@ -1414,6 +1421,7 @@ extension ReelStudio {
                         kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing, or no moment found\n", kick.time, section.bpm, kick.bar + 1)
                         continue
                     }
+                    if found.value < fistLine { continue }
                     let offset = (found.at - (kick.time + expect)) * 1000
                     kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  %@  %+6.1f ms\n", kick.time, section.bpm, kick.bar + 1, label, offset)
                     // The first two bars of each part settle the size and the clock.
