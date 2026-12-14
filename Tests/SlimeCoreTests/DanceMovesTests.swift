@@ -112,65 +112,190 @@ final class DanceMovesTests: XCTestCase {
         try strongerIsBigger(card) { frames in self.spread(frames.map { self.height($0.positions) }) }
     }
 
-    // MARK: - Fist pump
+    // MARK: - Fist pumps
 
-    func testPumpPushesAThickFistOutOnThreeKicksThenTheOtherSide() throws {
+    /// The groove pump: feet down, a light dip on every kick, a fist up on
+    /// the last three kicks of the bar, his right then his left.
+    func testPumpPunchesAFistOnThreeKicksThenTheOtherSide() throws {
         let card = try playsLikeADance("pump", beats: 8, leavesTheBar: false)
-        let idle = try XCTUnwrap(try ClipLibrary.load(from: clipsRoot()).cards.first { $0.name == "stay-still" })
-        let idleHeights = idle.takes.flatMap { $0.frames.map { height($0.positions) } }
-        let sit = idleHeights.reduce(0, +) / Double(idleHeights.count)
+        let sit = try idleSitHeight()
         for take in card.takes {
+            let strong = take.name.hasSuffix("strong")
             let n = take.frames.count
             let perBeat = Double(n) / 8
-            func frame(_ beat: Double) -> Int { (Int((beat * perBeat).rounded()) % n + n) % n }
-            // His right fist on the last three kicks of the bar, his left on the next bar's.
-            for beat in [1.0, 2, 3, 5, 6, 7] {
+            for beat in 0 ..< 8 {
                 let side: Double = beat < 4 ? 1 : -1
-                let before = frame(beat - 0.5)
-                let window = (Int(((beat - 0.5) * perBeat).rounded()) ... Int(((beat + 0.5) * perBeat).rounded())).map { (($0 % n) + n) % n }
-                let out = window.map { reach(take.frames[$0].positions, side: side) }
+                let window = frames(take, from: Double(beat) - 0.4, to: Double(beat) + 0.4)
+                let out = window.map { fist(take.frames[$0].positions, side: side).reach }
                 let best = out.indices.max { out[$0] < out[$1] } ?? 0
-                let peak = window[best]
-                let offBeat = Double(best) / perBeat - 0.5
-                XCTAssertLessThanOrEqual(abs(offBeat), 0.2, "\(take.name) beat \(beat): the fist peaks off the kick")
-                // Out on the kick, back in between.
-                XCTAssertGreaterThan(out[best] - reach(take.frames[before].positions, side: side), 4,
-                                     "\(take.name) beat \(beat): the fist hardly shows")
-                // A thick knob: several skin points push out together, not one spike.
-                let wide = thickness(take.frames[before].positions, take.frames[peak].positions)
-                XCTAssertGreaterThanOrEqual(wide, 5, "\(take.name) beat \(beat): the fist is a spike")
+                if beat % 4 == 0 {
+                    // He changes hands on the first kick: no fist either side.
+                    let both = window.map { i in
+                        max(fist(take.frames[i].positions, side: 1).reach, fist(take.frames[i].positions, side: -1).reach)
+                    }
+                    let atKick = both[window.firstIndex(of: frameIndex(Double(beat), n: n)) ?? 0]
+                    XCTAssertLessThan(atKick, 3, "\(take.name) beat \(beat): a fist is out while he changes hands")
+                    continue
+                }
+                let offBeat = (Double(window[best]) - Double(beat) * perBeat)
+                let wrapped = offBeat - Double(n) * (offBeat / Double(n)).rounded()
+                XCTAssertLessThanOrEqual(abs(wrapped) / 60, 0.05,
+                                         "\(take.name) beat \(beat): the fist peaks off the kick")
+                checkFist(take.frames[window[best]].positions, side: side, strong: strong, label: "\(take.name) beat \(beat)")
+                // Back in between punches.
+                let half = fist(take.frames[frameIndex(Double(beat) + 0.5, n: n)].positions, side: side).reach
+                XCTAssertLessThan(half, 0.6 * out[best], "\(take.name) beat \(beat): the fist does not come back in")
             }
+            // A light bounce: about a tenth squashed, never a pancake.
+            let bodies = take.frames.map { bodyHeight($0.positions) }
+            let low = bodies.min() ?? 0
+            XCTAssertGreaterThan(low, 0.87 * sit, "\(take.name) squashes too much")
+            XCTAssertLessThan(low, 0.95 * sit, "\(take.name) hardly bounces")
+            // He stretches taller with the punch than he sits.
+            let punch = frames(take, from: 2.8, to: 3.2).map { bodies[$0] }.max() ?? 0
+            XCTAssertGreaterThan(punch, sit + 1, "\(take.name) does not stretch up with the punch")
             // While he changes hands, as tall as his idle sit.
-            let between = take.frames.indices.filter {
-                let beat = Double($0) / perBeat
-                return (3.6 ..< 4.6).contains(beat) || beat >= 7.6 || beat < 0.6
-            }
-            let heights = between.map { height(take.frames[$0].positions) }.sorted()
+            let between = frames(take, from: 3.6, to: 4.6) + frames(take, from: 7.6, to: 8.6)
+            let heights = between.map { bodies[$0] }.sorted()
             XCTAssertEqual(heights[heights.count / 2], sit, accuracy: 2, "\(take.name) sits off his idle height")
         }
         try strongerIsBigger(card) { frames in
-            frames.map { max(self.reach($0.positions, side: 1), self.reach($0.positions, side: -1)) }.max() ?? 0
+            frames.map { max(self.fist($0.positions, side: 1).reach, self.fist($0.positions, side: -1).reach) }.max() ?? 0
         }
     }
 
-    /// How many skin points stand at least 3 pt further from his middle in
-    /// `after` than in `before`.
-    private func thickness(_ before: [Vec2], _ after: [Vec2]) -> Int {
-        func centre(_ ps: [Vec2]) -> Vec2 { ps.reduce(Vec2.zero) { $0 + $1 } / Double(max(ps.count, 1)) }
-        let a = centre(before)
-        let b = centre(after)
-        return zip(before, after).filter { ($0.1 - b).length - ($0.0 - a).length > 3 }.count
+    /// The landing he changes hands on: once he is down on his seat, he
+    /// sits about as tall as his idle sit.
+    private func seatedHeightAtHandChange(_ take: ClipTake, sit: Double) {
+        let belly = take.restingBelly
+        for change in [0.0, 4.0] {
+            let seated = frames(take, from: change + 0.15, to: change + 0.45).filter {
+                (take.frames[$0].positions.map(\.y).min() ?? 0) - belly < 0.5
+            }
+            let heights = seated.map { bodyHeight(take.frames[$0].positions) }.sorted()
+            guard !heights.isEmpty else { XCTFail("\(take.name): never seated at the hand change"); continue }
+            XCTAssertEqual(heights[heights.count / 2], sit, accuracy: 2, "\(take.name) beat \(change): sits off his idle height")
+        }
+    }
+
+    /// A good fist: reach and thickness in range, pointing up and out.
+    private func checkFist(_ points: [Vec2], side: Double, strong: Bool, label: String) {
+        let knob = fist(points, side: side)
+        if strong {
+            XCTAssertGreaterThan(knob.reach, 12, "\(label): the fist is short (\(knob.reach) pt)")
+        } else {
+            XCTAssertGreaterThan(knob.reach, 8, "\(label): the fist is short (\(knob.reach) pt)")
+        }
+        XCTAssertLessThan(knob.reach, 19, "\(label): the fist is too long (\(knob.reach) pt)")
+        XCTAssertGreaterThan(knob.width, 15, "\(label): the fist is thin (\(knob.width) pt)")
+        XCTAssertLessThan(knob.width, 27, "\(label): the fist is a lump (\(knob.width) pt)")
+    }
+
+    private func frameIndex(_ beat: Double, n: Int) -> Int {
+        ((Int((beat * Double(n) / 8).rounded()) % n) + n) % n
+    }
+
+    /// Frames from `from` to `to` beats into an eight-beat take, wrapping.
+    private func frames(_ take: ClipTake, from: Double, to: Double) -> [Int] {
+        let n = take.frames.count
+        let perBeat = Double(n) / 8
+        return (Int((from * perBeat).rounded()) ... Int((to * perBeat).rounded())).map { (($0 % n) + n) % n }
+    }
+
+    /// His belly comes down onto the seat within 50 ms of the kick.
+    private func landsOnTheKick(_ lift: [Double], beat: Int, label: String) {
+        let n = lift.count
+        let kick = frameIndex(Double(beat), n: n)
+        var nearest = Int.max
+        for offset in -12 ... 12 {
+            let i = ((kick + offset) % n + n) % n
+            let before = ((i - 1) % n + n) % n
+            if lift[i] < 0.5, lift[before] >= 0.5, abs(offset) < abs(nearest) { nearest = offset }
+        }
+        XCTAssertLessThanOrEqual(abs(nearest), 3, "\(label) beat \(beat): lands \(nearest) frames off the kick")
+    }
+
+    private func flights(_ lift: [Double]) -> Int {
+        var count = 0
+        var flying = false
+        for value in lift + [lift[0]] {
+            if !flying, value > 3 { count += 1; flying = true }
+            if flying, value < 0.5 { flying = false }
+        }
+        return count
+    }
+
+    private func idleSitHeight() throws -> Double {
+        let idle = try XCTUnwrap(try ClipLibrary.load(from: clipsRoot()).cards.first { $0.name == "stay-still" })
+        let heights = idle.takes.flatMap { $0.frames.map { height($0.positions) } }
+        return heights.reduce(0, +) / Double(heights.count)
+    }
+
+    /// His height without a fist: the top of whichever half has none out.
+    private func bodyHeight(_ points: [Vec2]) -> Double {
+        let cx = points.reduce(0.0) { $0 + $1.x } / Double(max(points.count, 1))
+        let low = points.map(\.y).min() ?? 0
+        let right = fist(points, side: 1).reach
+        let left = fist(points, side: -1).reach
+        let side: Double = right > left ? 1 : -1
+        let top = points.filter { ($0.x - cx) * side <= 0 }.map(\.y).max() ?? low
+        return top - low
+    }
+
+    /// The knob on one side, measured against his other side mirrored:
+    /// how far it stands out (reach), and how wide it is at half that.
+    private func fist(_ points: [Vec2], side: Double) -> (reach: Double, width: Double) {
+        let outline = SlimeShape.smoothClosed(points, subdivisions: 4)
+        let cx = points.reduce(0.0) { $0 + $1.x } / Double(max(points.count, 1))
+        let cy = points.reduce(0.0) { $0 + $1.y } / Double(max(points.count, 1))
+        let mirror = Array(outline.map { Vec2(2 * cx - $0.x, $0.y) }.reversed())
+        let tilt = FistKnob.tilt * Double.pi / 180
+        let across = Vec2(Darwin.cos(tilt), -Darwin.sin(tilt) * side)
+        var out: [(Vec2, Double)] = []
+        for p in outline where (p.x - cx) * side > 0 && p.y > cy {
+            guard !inside(p, mirror) else { continue }
+            out.append((p, distance(p, mirror)))
+        }
+        let reach = out.map(\.1).max() ?? 0
+        guard reach > 0 else { return (0, 0) }
+        let wide = out.filter { $0.1 >= reach / 2 }.map { $0.0.dot(across) }
+        return (reach, (wide.max() ?? 0) - (wide.min() ?? 0))
+    }
+
+    /// A knob shows as a dip in his outline between it and his head: on
+    /// that side of his upper half the outline turns the wrong way. Sides are
+    /// taken about the middle of his lower half, which no fist moves.
+    private func dip(_ points: [Vec2], side: Double) -> Bool {
+        let outline = SlimeShape.smoothClosed(points, subdivisions: 3)
+        let cy = points.reduce(0.0) { $0 + $1.y } / Double(max(points.count, 1))
+        let lower = points.filter { $0.y < cy }
+        let c = Vec2(lower.reduce(0.0) { $0 + $1.x } / Double(max(lower.count, 1)), cy)
+        let m = outline.count
+        for i in 0 ..< m {
+            let q = outline[i] - c
+            let off = Darwin.atan2(q.x * side, q.y) * 180 / Double.pi
+            guard q.y > 0, off > 15, off < 75 else { continue }
+            let u = outline[i] - outline[(i - 1 + m) % m]
+            let v = outline[(i + 1) % m] - outline[i]
+            // Counter-clockwise outline: a dent turns clockwise.
+            if Darwin.atan2(u.cross(v), u.dot(v)) * 180 / Double.pi < -3.5 { return true }
+        }
+        return false
+    }
+
+    private func distance(_ p: Vec2, _ poly: [Vec2]) -> Double {
+        var best = Double.infinity
+        for i in poly.indices {
+            let a = poly[i]
+            let b = poly[(i + 1) % poly.count]
+            let ab = b - a
+            let t = max(0, min(1, (p - a).dot(ab) / max(ab.dot(ab), 1e-12)))
+            best = min(best, (a + ab * t - p).length)
+        }
+        return best
     }
 
     // MARK: - Helpers
-
-    /// How far his skin reaches up and out at 45 degrees on one side
-    /// (`side` +1 his right), from the middle of his belly.
-    private func reach(_ points: [Vec2], side: Double) -> Double {
-        let cx = points.reduce(0.0) { $0 + $1.x } / Double(max(points.count, 1))
-        let belly = points.map(\.y).min() ?? 0
-        return points.map { (($0.x - cx) * side + ($0.y - belly)) * 0.5.squareRoot() }.max() ?? 0
-    }
 
     private func height(_ points: [Vec2]) -> Double {
         let ys = points.map(\.y)

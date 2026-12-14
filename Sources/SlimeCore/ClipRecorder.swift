@@ -188,6 +188,8 @@ public struct DanceTakeReport: Sendable {
     public var seam: Double
     /// Where the hit frame's centroid sits against the seat he started on.
     public var drift: Vec2
+    /// How far his centroid moved over the kept loop, before the blend closes it.
+    public var loopDrift: Vec2
     /// Height of the flattest frame against the tallest, 0 to 1.
     public var squash: Double
     public var preview: ClipPreview
@@ -287,10 +289,33 @@ extension ClipStudio {
         let total = Int(((danceKicks(loop: loop).last ?? 0) + loop * 1.4) * rate)
         var positions: [[Vec2]] = [sim.skinPositions.map { $0 - home }]
         var velocities: [[Vec2]] = [sim.skinVelocities]
-        for _ in 0 ..< total {
+        // Fists are drawn onto the recorded body, driven by their springs.
+        var right = FistSpring()
+        var left = FistSpring()
+        let fistSize = fistScale(strength)
+        let seatBelly = positions[0].map(\.y).min() ?? 0
+        for step in 0 ..< total {
             sim.advance(frameDt: 1 / rate)
-            positions.append(sim.skinPositions.map { $0 - home })
-            velocities.append(sim.skinVelocities)
+            let skin = sim.skinVelocities
+            if !score.fists.isEmpty {
+                let before = velocities[velocities.count - 1]
+                // Only a landing shakes a fist: he was in the air and falling.
+                let belly = positions[positions.count - 1].map(\.y).min() ?? 0
+                let landing = belly > seatBelly + 0.5 && meanY(before) < 0
+                let lift = landing ? (meanY(skin) - meanY(before)) * rate : 0
+                let goal = score.fistGoal(atBeat: Double(step) / rate / period)
+                let retract = score.fistRetractDamping ?? FistSpring.damping
+                right.step(goal: goal.right * fistSize, dt: 1 / rate,
+                           damping: goal.right > 0 ? FistSpring.damping : retract, bodyLift: lift)
+                left.step(goal: goal.left * fistSize, dt: 1 / rate,
+                          damping: goal.left > 0 ? FistSpring.damping : retract, bodyLift: lift)
+            }
+            var here = sim.skinPositions.map { $0 - home }
+            if !score.fists.isEmpty {
+                here = FistKnob.apply(here, right: right.amount, left: left.amount, radius: 26)
+            }
+            positions.append(here)
+            velocities.append(skin)
         }
         sim.finishDanceTake()
 
@@ -329,6 +354,8 @@ extension ClipStudio {
         }
         var frames = (0 ..< count).map { sample(start + Double($0) * loop / Double(count)) }
         var end = sample(start + loop)
+        func centre(_ ps: [Vec2]) -> Vec2 { ps.reduce(Vec2.zero) { $0 + $1 } / Double(max(ps.count, 1)) }
+        let loopDrift = centre(end.positions) - centre(frames[0].positions)
         // A lean or a hop can leave him a little to one side of where he
         // began. The loop is centred on the seat, so playback pins it there.
         let across = frames.reduce(0.0) { sum, frame in
@@ -371,6 +398,7 @@ extension ClipStudio {
             take: take,
             seam: seam,
             drift: centroid,
+            loopDrift: loopDrift,
             squash: squash,
             preview: ClipPreview(
                 folder: folder,
@@ -382,6 +410,15 @@ extension ClipStudio {
             )
         )
         return (clip, report)
+    }
+
+    /// A soft take's fists are a little smaller than a strong one's.
+    static func fistScale(_ strength: Double) -> Double {
+        1 - (1 - min(1, max(0, strength))) * 0.67
+    }
+
+    private static func meanY(_ points: [Vec2]) -> Double {
+        points.reduce(0.0) { $0 + $1.y } / Double(max(points.count, 1))
     }
 
     private static func height(_ points: [Vec2]) -> Double {

@@ -27,14 +27,6 @@ enum Muscle: Equatable, Sendable {
     /// His top dips and comes back: an inward kick of the skin at the top
     /// (point 12), `speed` radii per second, with a short shallow press.
     case nod(speed: Double)
-    /// A fist pushed out from inside, like a hand under a blanket: for
-    /// `hold` beats, a steady outward push of `force` radii per second
-    /// squared on a wide patch of skin about 50 degrees off vertical
-    /// (`side` +1 his right, -1 his left), strongest in its middle and
-    /// falling off to the sides, so it rounds into a thick knob. Nothing
-    /// pulls the skin around it in: it has slack. What the fist pushes out
-    /// is taken back from the whole body, so he does not fly off.
-    case fist(side: Double, force: Double, hold: Double)
 }
 
 /// One muscle at one moment of a loop. `beat` 0 is the kick.
@@ -51,6 +43,11 @@ struct MuscleScore: Equatable, Sendable {
     /// How many beats before the loop repeats.
     var loopBeats: Double
     var cues: [MuscleCue]
+    /// Fists drawn onto the recorded outline (see `FistKnob`), not muscles.
+    var fists: [FistCue] = []
+    /// How the springs pull a fist back in when none is wanted. Nil keeps
+    /// the usual wobble. A clean hand change asks for a firmer pull.
+    var fistRetractDamping: Double? = nil
 
     /// Loops every beat. Presses before the kick and lets go on it, so his
     /// flattest moment is the kick and he springs up after it.
@@ -210,48 +207,54 @@ struct MuscleScore: Equatable, Sendable {
     static let nodPuff = 0.08
     static let nodPuffHold = 0.07
 
-    /// Loops every two bars (eight beats). A small bounce on the first kick
-    /// of the bar while he readies a hand, then three fist pumps on his
-    /// right on the other three kicks, and the same on his left next bar. Each fist goes
-    /// out on its kick and comes back in between, and his body dips a
-    /// little under each pump and springs back up.
+    /// The groove fist pump, over two bars (eight beats), feet down. On
+    /// every kick a light dip just before it, and he springs back up with
+    /// it. On the second, third and fourth kick of the bar a fist punches
+    /// up from his right shoulder and his body stretches up with it, a
+    /// little taller each punch. On the first kick he changes hands, and
+    /// the next bar is his left. The fists are drawn onto the recorded
+    /// body (`FistKnob`); the dip and the stretch are real muscles.
     static func pump(period: Double, strength: Double) -> MuscleScore {
         let p = max(period, 0.05)
-        let size = min(1.2, max(0, strength))
-        let force = pumpForce * (pumpSoftShare + (1 - pumpSoftShare) * size)
-        let rise = min(pumpRise / p, 0.45)
-        let lead = pumpLead / p
         let dip = pumpDipPress / p
         var cues: [MuscleCue] = []
+        var fists: [FistCue] = []
         for beat in 0 ..< 8 {
             let kick = Double(beat)
-            let pressAt = beat == 0 ? 8 - dip - lead : kick - dip - lead
-            if beat % 4 == 0 {
+            let pressAt = wrap(kick - pumpDipLead / p, 8)
+            let inBar = beat % 4
+            if inBar == 0 {
                 // Changing hands: a small bounce.
-                cues.append(MuscleCue(beat: pressAt, muscle: .press(depth: pumpDip, hold: dip)))
-                cues.append(MuscleCue(beat: kick - lead, muscle: .puff(amount: pumpDipPuff, hold: pumpDipPuffHold / p, lift: 0)))
+                cues.append(MuscleCue(beat: pressAt, muscle: .press(depth: pumpHandDip, hold: dip)))
+                cues.append(MuscleCue(beat: wrap(kick - pumpStretchLead / p, 8), muscle: .puff(amount: pumpHandPuff, hold: pumpStretchHold / p, lift: 0)))
                 continue
             }
             let side: Double = beat < 4 ? 1 : -1
-            let start = kick - rise - lead
-            cues.append(MuscleCue(beat: start < 0 ? start + 8 : start, muscle: .fist(side: side, force: force, hold: rise)))
             cues.append(MuscleCue(beat: pressAt, muscle: .press(depth: pumpDip, hold: dip)))
-            cues.append(MuscleCue(beat: kick - lead, muscle: .puff(amount: pumpPuff, hold: pumpPuffHold / p, lift: 0)))
+            let tall = pumpStretch * (0.7 + 0.2 * Double(inBar))
+            cues.append(MuscleCue(beat: kick - pumpStretchLead / p, muscle: .puff(amount: tall, hold: pumpStretchHold / p, lift: 0)))
+            fists.append(FistCue(beat: wrap(kick - pumpPunchLead / p, 8), side: side, amount: 1, hold: pumpPunchHold / p))
         }
-        return MuscleScore(name: "pump", loopBeats: 8, cues: cues)
+        return MuscleScore(name: "pump", loopBeats: 8, cues: cues, fists: fists)
     }
 
-    static let pumpForce = 3500.0
-    /// A soft take's fist, as a share of the strong one's.
-    static let pumpSoftShare = 0.2
-    static let pumpRise = 0.08
-    static let pumpLead = -0.04
-    static let pumpPuff = 0.2
-    static let pumpPuffHold = 0.06
-    static let pumpDip = 0.12
-    static let pumpDipPress = 0.08
-    static let pumpDipPuff = 0.15
-    static let pumpDipPuffHold = 0.06
+    static func wrap(_ beat: Double, _ loop: Double) -> Double {
+        let r = beat.truncatingRemainder(dividingBy: loop)
+        return r < 0 ? r + loop : r
+    }
+
+    static let pumpDip = 0.14
+    static let pumpDipPress = 0.07
+    static let pumpDipLead = 0.11
+    static let pumpHandDip = 0.06
+    static let pumpHandPuff = 0.05
+    static let pumpStretch = 0.1
+    static let pumpStretchLead = 0.04
+    static let pumpStretchHold = 0.1
+    /// The fist is wanted out this long before the kick, for this long: the
+    /// spring is slow, so it is fullest on the kick.
+    static let pumpPunchLead = 0.155
+    static let pumpPunchHold = 0.17
 
     static let bounceDepth = 0.45
     static let bouncePress = 0.14
@@ -302,25 +305,7 @@ struct MuscleDriver: Sendable {
     static let rightPoint = 0
     static let topPoint = 12
     static let leftPoint = 24
-    /// Where a fist pushes from: about 50 degrees off vertical on each side.
-    static let rightFist = 8
-    static let leftFist = 16
-    /// How wide the fist is, in skin points (the spread of its push).
-    static let fistWidth = 1.5
-    static let fistHalf = 2
-    /// How far away, in skin points, the skin gives back what the fist pushes.
-    /// Where his skin gives the fist's volume back, in skin points from the
-    /// fist: below it on the same side, and on his far side.
-    static let fistGiveBelow = 5
-    static let fistGiveFar = 5
-    /// How much each gives back of the fist's push.
-    static let fistGiveShare = 0.4
-    /// How much of the fist's sideways push the whole body takes back.
-    static let fistHoldBack = 0.25
-    /// Sum of one nudge's seven weights.
-    static let nudgeWeight = 1 + 2 * (Darwin.exp(-0.25) + Darwin.exp(-1) + Darwin.exp(-2.25))
-
-    private enum HoldKind: Sendable { case press, puff, lean, fist }
+    private enum HoldKind: Sendable { case press, puff, lean }
 
     private struct Hold: Sendable {
         var kind: HoldKind
@@ -386,8 +371,6 @@ struct MuscleDriver: Sendable {
             case let .shimmy(side, speed):
                 let index = side >= 0 ? Self.rightPoint : Self.leftPoint
                 nudges.append(Nudge(index: index, speed: speed * size * radius))
-            case let .fist(side, force, hold):
-                holds.append(Hold(kind: .fist, amount: (side >= 0 ? 1 : -1) * force, start: due, end: due + hold * period))
             case let .nod(speed):
                 // Inward at the top: a negative outward kick.
                 nudges.append(Nudge(index: Self.topPoint, speed: -speed * size * radius))
@@ -399,37 +382,6 @@ struct MuscleDriver: Sendable {
             }
         }
         holds.removeAll { time + 1e-9 >= $0.end }
-        for fist in holds where fist.kind == .fist {
-            let index = fist.amount >= 0 ? Self.rightFist : Self.leftFist
-            let speed = abs(fist.amount) * radius * max(dt, 0)
-            let step = 2 * Double.pi / Double(SoftBody.pointCount)
-            // A rounded push: strongest in the middle, falling off.
-            var kicks: [(Int, Double)] = []
-            var along = 0.0
-            for k in -Self.fistHalf ... Self.fistHalf {
-                let amount = speed * Darwin.exp(-0.5 * Double(k * k) / (Self.fistWidth * Self.fistWidth))
-                kicks.append((index + k, amount))
-                along += amount * Darwin.cos(Double(k) * step)
-            }
-            // His skin far either side gives it back, so his volume and his
-            // momentum only move about. Far away, so the skin round the
-            // fist stays slack.
-            // The skin below the fist and his far side give the volume
-            // back, so pressure pushes the knob out and his dome keeps
-            // its shape. The whole body takes the rest of the momentum.
-            let side = fist.amount >= 0 ? 1 : -1
-            kicks.append((index - side * Self.fistGiveBelow, -along * Self.fistGiveShare))
-            kicks.append((index + side * Self.fistGiveFar, -along * Self.fistGiveShare))
-            var net = Vec2.zero
-            for (point, amount) in kicks {
-                nudges.append(Nudge(index: point, speed: amount))
-                let angle = Double(point) * step
-                net = net + Vec2(Darwin.cos(angle), Darwin.sin(angle)) * (amount * Self.nudgeWeight)
-            }
-            // His grip on the seat already holds back part of the sideways
-            // push, so the body takes back only some of it.
-            push = push - Vec2(net.x * Self.fistHoldBack, net.y) / Double(SoftBody.pointCount)
-        }
         let pressing = holds.filter { $0.kind == .press }.map(\.amount).max() ?? 0
         let puffing = holds.filter { $0.kind == .puff }.map(\.amount).max() ?? 0
         let leaning = holds.last { $0.kind == .lean }?.amount ?? 0

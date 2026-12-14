@@ -33,9 +33,9 @@ if dancesWanted {
     print("Recording dance takes into \(clips.path)")
     try ClipStudio.recordDances(in: clips, world: world, moves: movesWanted) { report in
         let line = String(
-            format: "%@ %@  frames=%d  seam=%.2f pt  drift=(%.1f, %.1f)  squash=%.0f%%",
+            format: "%@ %@  frames=%d  seam=%.2f pt  drift=(%.1f, %.1f)  loop drift=(%.2f, %.2f)  squash=%.0f%%",
             report.folder, report.take, report.preview.frames.count, report.seam,
-            report.drift.x, report.drift.y, report.squash * 100
+            report.drift.x, report.drift.y, report.loopDrift.x, report.loopDrift.y, report.squash * 100
         )
         print(line)
         if report.seam >= 1 { print("  seam is over 1 pt") }
