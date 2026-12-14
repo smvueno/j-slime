@@ -20,6 +20,13 @@ public struct BeatMeter: Sendable {
     public private(set) var phase = 0.0
     /// 1 is the size of the music he has been hearing. A fuller chorus sits above 1.
     public private(set) var weight = 1.0
+    /// Seconds since the last onset that landed on the beat grid, or a large
+    /// number before the first one. When the music stops it climbs past a
+    /// beat at once, long before the 1.5 s of silence clears `hearing`.
+    public var sinceKick: Double {
+        guard let lastKickTime else { return Self.noKick }
+        return min(Self.noKick, max(0, latestTime - lastKickTime))
+    }
 
     private var samples: [Sample] = []
     private var lastLoudTime: Double?
@@ -39,6 +46,10 @@ public struct BeatMeter: Sendable {
     private var lowScanAt = -10.0
     private var lowScanPeriod = 0.0
     private var lowScanScore = 0.0
+    private var latestTime = 0.0
+    private var lastKickTime: Double?
+    private var kickPeak = 0.0
+    private var kickPeakAt = 0.0
 
     public init(beat: Double = 0.5) {
         let starting = beat.isFinite ? beat : 0.5
@@ -63,6 +74,7 @@ public struct BeatMeter: Sendable {
         if level >= Self.silenceLevel {
             lastLoudTime = time
         }
+        latestTime = max(latestTime, time)
         consider(now: time)
         if !usingFineFlux, let previous = lastPushedLevel {
             noteFlux(time: time, value: max(0, level - previous))
@@ -90,6 +102,7 @@ public struct BeatMeter: Sendable {
     public mutating func addFlux(time: Double, value: Double) {
         guard time.isFinite, value.isFinite else { return }
         usingFineFlux = true
+        latestTime = max(latestTime, time)
         noteFlux(time: time, value: max(0, value))
         updatePhase(now: time)
     }
@@ -229,6 +242,7 @@ public struct BeatMeter: Sendable {
     /// Onset autocorrelation. A strum every half-beat must not become the tempo,
     /// and a kick on every other beat must not hide a fast song.
     private mutating func noteFlux(time: Double, value: Double) {
+        noteKick(time: time, value: max(0, value))
         fluxes.append(Flux(time: time, value: max(0, value)))
         if let keep = fluxes.firstIndex(where: { time - $0.time <= 6 }) {
             if keep > 0 { fluxes.removeFirst(keep) }
@@ -555,6 +569,26 @@ public struct BeatMeter: Sendable {
         phase = cycles
     }
 
+    /// An onset a quarter as strong as the recent kicks, near a beat of the
+    /// grid, is a kick. Off-beat hats and strums are not. Before the grid
+    /// is sure of itself, any such onset counts, and so does any onset more
+    /// than half as strong as the kicks.
+    private mutating func noteKick(time: Double, value: Double) {
+        let age = min(10, max(0, time - kickPeakAt))
+        kickPeak *= pow(0.5, age / Self.kickMemory)
+        kickPeakAt = time
+        kickPeak = max(kickPeak, value)
+        guard value > 1e-5, value >= Self.kickShare * kickPeak else { return }
+        // A strong onset is a kick wherever it lands, so a new tempo is not
+        // mistaken for silence while the grid catches up.
+        if value < Self.sureKickShare * kickPeak, gridConfident, gridAnchor > 0, beat > 0 {
+            var cycles = (time - gridAnchor) / beat
+            cycles -= floor(cycles)
+            guard cycles < Self.kickWindow || cycles > 1 - Self.kickWindow else { return }
+        }
+        lastKickTime = time
+    }
+
     /// Quieter than this RMS level is silence.
     public static let silenceLevel = 0.004
     private static let silenceGap = 1.5
@@ -565,4 +599,11 @@ public struct BeatMeter: Sendable {
     private static let longestGap = 1.05
     private static let fastest = 0.30
     private static let slowest = 1.00
+    private static let kickShare = 0.25
+    private static let sureKickShare = 0.6
+    /// Seconds for the remembered kick strength to halve.
+    private static let kickMemory = 1.5
+    /// How near a beat, as a share of it, an onset must land to be a kick.
+    private static let kickWindow = 0.15
+    static let noKick = 60.0
 }

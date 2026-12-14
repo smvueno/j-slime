@@ -33,6 +33,31 @@ final class DanceRecordingTests: XCTestCase {
         }
     }
 
+    /// At a slow tempo he does not stand still between kicks: the spring up,
+    /// its settle and the small bounce on the "and" keep him moving.
+    func testASlowBounceKeepsMovingBetweenKicks() throws {
+        let card = try shippedCard("dance-bounce")
+        for name in ["take-b78-soft", "take-b78-strong"] {
+            let take = try XCTUnwrap(card.takes.first { $0.name == name })
+            let speed = betweenKicksSpeed(take)
+            XCTAssertGreaterThan(speed, 20, "\(name) holds still between kicks: \(speed) pt/s")
+        }
+    }
+
+    /// Between kicks he is as tall as his idle sit, so starting and ending
+    /// the dance has no step in his height.
+    func testTheBounceSitsAsTallAsHisIdleSit() throws {
+        let card = try shippedCard("dance-bounce")
+        let idle = try shippedCard("stay-still")
+        let idleHeights = idle.takes.flatMap { $0.frames.map { height($0.positions) } }
+        let sit = idleHeights.reduce(0, +) / Double(idleHeights.count)
+        for take in card.takes {
+            let heights = take.frames.map { height($0.positions) }.sorted()
+            let middle = heights[heights.count / 2]
+            XCTAssertEqual(middle, sit, accuracy: 2, "\(take.name) sits at \(middle), idle at \(sit)")
+        }
+    }
+
     func testTheShippedBounceCardIsADanceTheIdleStudioSkips() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -48,5 +73,36 @@ final class DanceRecordingTests: XCTestCase {
         XCTAssertEqual(card.takes.count, 6)
         let idle = library.cards.filter { $0.kind == .clip && $0.action != nil }
         XCTAssertFalse(idle.contains { $0.situation == .dancing })
+    }
+
+    private func shippedCard(_ name: String) throws -> ClipCard {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/SlimeCore/Clips")
+        let library = try ClipLibrary.load(from: root)
+        return try XCTUnwrap(library.cards.first { $0.name == name })
+    }
+
+    private func height(_ points: [Vec2]) -> Double {
+        let ys = points.map(\.y)
+        return (ys.max() ?? 0) - (ys.min() ?? 0)
+    }
+
+    /// Mean skin speed, in points per second, from a third of the way
+    /// into the beat to 85% of it.
+    private func betweenKicksSpeed(_ take: ClipTake) -> Double {
+        let frames = take.frames
+        let n = frames.count
+        let lo = Int(Double(n) * 0.35)
+        let hi = Int(Double(n) * 0.85)
+        var sum = 0.0
+        for i in lo ..< hi {
+            let a = frames[i].positions
+            let b = frames[i + 1].positions
+            sum += zip(a, b).reduce(0.0) { $0 + ($1.0 - $1.1).length } / Double(a.count) * Double(take.fps)
+        }
+        return sum / Double(hi - lo)
     }
 }

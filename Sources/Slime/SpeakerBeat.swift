@@ -19,6 +19,8 @@ final class SpeakerBeat {
     private(set) var phase = 0.0
     /// 1 is the usual size. A fuller chorus sits above 1.
     private(set) var weight = 1.0
+    /// Seconds since the last kick on the beat.
+    private(set) var sinceKick = 0.0
     var onChange: ((Bool, Double, Double) -> Void)?
 
     private var meter = BeatMeter()
@@ -204,6 +206,7 @@ final class SpeakerBeat {
         drive = meter.drive
         phase = meter.phase
         weight = meter.weight
+        sinceKick = meter.sinceKick
         toldHearing = hearing
         toldBeat = beat
         toldDrive = drive

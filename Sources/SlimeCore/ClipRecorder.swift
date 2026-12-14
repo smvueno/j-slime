@@ -217,14 +217,17 @@ extension ClipStudio {
     static let danceSeamFrames = 4
 
     /// Records every dancing card whose move has a score. Idle cards are left alone.
+    /// `moves` limits the recording to those moves. Empty records them all.
     public static func recordDances(
         in root: URL,
         world: WorldGeometry,
+        moves: Set<String> = [],
         onTake: (DanceTakeReport) -> Void = { _ in }
     ) throws {
         let library = try ClipLibrary.load(from: root)
         let cards = library.cards
             .filter { $0.kind == .clip && $0.situation == .dancing && $0.move != nil }
+            .filter { moves.isEmpty || moves.contains($0.move ?? "") }
             .sorted { $0.name < $1.name }
         for card in cards {
             guard let move = card.move, let score = danceScore(move) else { continue }
@@ -233,7 +236,7 @@ extension ClipStudio {
                 for size in danceStrengths {
                     let name = "take-\(band.label)-\(size.label)"
                     let recorded = recordDanceTake(
-                        score: score(band.period),
+                        score: score(band.period, size.strength),
                         period: band.period,
                         strength: size.strength,
                         folder: card.name,
@@ -247,9 +250,17 @@ extension ClipStudio {
         }
     }
 
-    static func danceScore(_ move: String) -> ((Double) -> MuscleScore)? {
+    /// The score for a move at a tempo and a strength. Most moves scale with
+    /// the driver's strength. A hop's height also sets its timing, so the
+    /// hop scores are written per strength.
+    static func danceScore(_ move: String) -> ((Double, Double) -> MuscleScore)? {
         switch move {
-        case "bounce": MuscleScore.bounce(period:)
+        case "bounce": { period, _ in .bounce(period: period) }
+        case "sway": { period, _ in .sway(period: period) }
+        case "hop": { period, strength in .hop(period: period, strength: strength) }
+        case "shimmy": { period, _ in .shimmy(period: period) }
+        case "pop": { period, strength in .pop(period: period, strength: strength) }
+        case "nod": { period, _ in .nod(period: period) }
         default: nil
         }
     }
@@ -304,7 +315,16 @@ extension ClipStudio {
             }
         }
         var frames = (0 ..< count).map { sample(start + Double($0) * loop / Double(count)) }
-        let end = sample(start + loop)
+        var end = sample(start + loop)
+        // A lean or a hop can leave him a little to one side of where he
+        // began. The loop is centred on the seat, so playback pins it there.
+        let across = frames.reduce(0.0) { sum, frame in
+            sum + frame.positions.reduce(0.0) { $0 + $1.x } / Double(max(frame.positions.count, 1))
+        } / Double(max(frames.count, 1))
+        for index in frames.indices {
+            frames[index].positions = frames[index].positions.map { Vec2($0.x - across, $0.y) }
+        }
+        end.positions = end.positions.map { Vec2($0.x - across, $0.y) }
         let first = frames[0]
         // Bend the last few frames onto frame 0, so the wrap has no step.
         let blend = min(danceSeamFrames, count - 1)

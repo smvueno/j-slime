@@ -142,6 +142,8 @@ public final class SlimeSimulation {
     private var weight = 1.0
     /// 0 on a hit. Negative until the speakers have a hit.
     private var phase = -1.0
+    /// Seconds since the speakers last gave a kick on the beat. 0 when unknown.
+    private var sinceKick = 0.0
     /// Skin from the moment a dance began, relative to the centroid.
     /// Reused for the whole phrase so a hop cannot recapture mid-air.
     private var danceSeat: DanceSeat?
@@ -216,14 +218,18 @@ public final class SlimeSimulation {
     /// Latest word from the speakers. `advance` reads it. A non-positive beat is ignored.
     /// `drive` is how hard the kick is, from 0 to 1. `phase` is 0 on a hit, or -1 when unknown.
     /// `weight` is how full the music is. 1 is usual. A chorus sits higher.
+    /// `sinceKick` is how long ago the last kick on the beat came, or 0 when
+    /// the caller cannot tell. A recorded dance ends soon after a missed kick.
     public func hear(
         hearing: Bool,
         beat: Double,
         drive: Double = 0,
         phase: Double = -1,
-        weight: Double = 1
+        weight: Double = 1,
+        sinceKick: Double = 0
     ) {
         self.hearing = hearing
+        self.sinceKick = sinceKick.isFinite ? max(0, sinceKick) : 0
         if beat.isFinite, beat > 0 {
             self.beat = beat
         }
@@ -465,7 +471,7 @@ public final class SlimeSimulation {
         var pose = out.pose
         var nudges: [Nudge] = out.nudge.map { [$0] } ?? []
         if var driver = muscles {
-            let fired = driver.step(dt: Self.stepDuration, radius: body.radius)
+            let fired = driver.step(dt: Self.stepDuration, radius: body.radius, gravity: body.params.weight)
             muscles = driver
             pose = fired.pose
             push = push + fired.push
@@ -1242,6 +1248,10 @@ public final class SlimeSimulation {
     /// it off until the owner approves the moves. The film and tests set it.
     public var usesRecordedDance = false
 
+    /// Which recorded move the dance plays (a `move:` on a `dancing` card).
+    /// The film and tests set it. Choosing between moves comes later.
+    public var recordedDanceMove = "bounce"
+
     /// One recorded move on the beat. Soft and strong takes have the same
     /// timing, so their frames are mixed point by point.
     private struct DancingClip {
@@ -1262,8 +1272,11 @@ public final class SlimeSimulation {
         var fromPositions: [Vec2]?
         var fromVelocities: [Vec2]?
         var blendAge: Double
-        /// The music stopped: play on to the next seam, then hand over.
+        /// The music stopped: play on to the next frame that is close to his
+        /// idle sit, then settle into it.
         var ending: Bool
+        /// Frames of the strong take he may leave the dance from.
+        var exits: [Bool]
     }
 
     /// Where the dance is inside its take, in frames, or nil when no
@@ -1288,10 +1301,18 @@ public final class SlimeSimulation {
 
     private func recordedDanceCard() -> ClipCard? {
         clipLibrary?.cards.first { card in
-            card.kind == .clip && card.situation == .dancing && card.move == "bounce"
+            card.kind == .clip && card.situation == .dancing && card.move == recordedDanceMove
                 && card.takes.count >= 2
         }
     }
+
+    /// A kick that should have come by now did not: the music stopped, well
+    /// before the speakers' 1.5 s of silence clears `hearing`.
+    private var kickMissed: Bool {
+        sinceKick > beat + max(Self.missedKickGrace, 0.25 * beat)
+    }
+
+    private static let missedKickGrace = 0.12
 
     private func playRecordedDance(frameDt: Double) -> Bool {
         if case .dance(var move) = clipMode {
@@ -1299,8 +1320,16 @@ public final class SlimeSimulation {
                 leaveClip()
                 return false
             }
-            if hearing, !move.ending {
+            let playing = hearing && !kickMissed
+            if hearing {
+                // The clock keeps following the beat, so a kick that comes
+                // back before he has settled picks the dance up in step.
                 _ = dance.step(dt: frameDt, beat: beat, hearing: true, drive: drive, phase: phase, weight: weight)
+            }
+            if move.ending, playing, sinceKick < 0.5 * beat {
+                move.ending = false
+            }
+            if playing, !move.ending {
                 move.period = dance.bodyBeatSeconds
                 let heard = dance.beatCount
                 // A new band waits for a kick, then blends across.
@@ -1312,6 +1341,7 @@ public final class SlimeSimulation {
                     move.soft = takes.soft
                     move.strong = takes.strong
                     move.recordedBeat = better
+                    move.exits = exitFrames(takes.strong)
                     move.fromPositions = body.positions
                     move.fromVelocities = body.velocities
                     move.blendAge = 0
@@ -1319,23 +1349,21 @@ public final class SlimeSimulation {
                 move.beats = heard
             } else {
                 move.ending = true
-                let next = move.beats + frameDt / max(move.period, 0.05)
-                let loops = floor((move.beats - move.hit) / move.takeBeats)
-                if floor((next - move.hit) / move.takeBeats) > loops {
-                    // Back at the seam: physics takes over with this frame's motion.
-                    move.beats = (loops + 1) * move.takeBeats + move.hit
+                move.beats += frameDt / max(move.period, 0.05)
+                let count = move.exits.count
+                let index = min(count - 1, Int(unitValue((move.beats - move.hit) / move.takeBeats) * Double(count)))
+                if count == 0 || move.exits[index] {
                     showDance(&move, dt: frameDt)
-                    leaveClip()
+                    settleAfterDance()
                     return true
                 }
-                move.beats = next
             }
             showDance(&move, dt: frameDt)
             clipMode = .dance(move)
             return true
         }
 
-        if !hearing {
+        if !hearing || kickMissed {
             dance = MusicDance()
             return false
         }
@@ -1368,13 +1396,57 @@ public final class SlimeSimulation {
             fromPositions: from,
             fromVelocities: fromVelocities,
             blendAge: 0,
-            ending: false
+            ending: false,
+            exits: exitFrames(takes.strong)
         )
         move.seat = pinnedSeat(for: takes.strong)
         showDance(&move, dt: frameDt)
         clipMode = .dance(move)
         return true
     }
+
+    /// The idle take whose first frame is the sit a dance ends close to.
+    private func idleAfterDance() -> ClipTake? {
+        clipLibrary?.cards.first { card in
+            card.kind == .clip && card.situation == .leftAlone && card.action == .stayStill && !card.takes.isEmpty
+        }?.takes.first
+    }
+
+    /// The music stopped and the dance reached a frame close to his idle
+    /// sit. Physics takes over with that frame's own motion, so he settles
+    /// from a shape that is already nearly his sit: no step, no spring.
+    private func settleAfterDance() {
+        leaveClip()
+    }
+
+    /// Frames of a take whose shape on the seat is close to his idle sit.
+    /// The dance may end on any of them. A frame in the air never counts,
+    /// because the comparison keeps his height above the seat.
+    private func exitFrames(_ take: ClipTake) -> [Bool] {
+        guard let idle = idleAfterDance()?.frames.first, !take.frames.isEmpty else {
+            return take.frames.indices.map { $0 == 0 }
+        }
+        func seated(_ points: [Vec2], belly: Double) -> [Vec2] {
+            let x = points.reduce(0.0) { $0 + $1.x } / Double(max(points.count, 1))
+            return points.map { Vec2($0.x - x, $0.y - belly) }
+        }
+        let rest = seated(idle.positions, belly: idle.positions.map(\.y).min() ?? 0)
+        let belly = take.restingBelly
+        let gaps = take.frames.map { frame -> Double in
+            let shape = seated(frame.positions, belly: belly)
+            guard shape.count == rest.count else { return .infinity }
+            return zip(shape, rest).reduce(0.0) { $0 + ($1.0 - $1.1).length } / Double(max(shape.count, 1))
+        }
+        let sorted = gaps.sorted()
+        let best = sorted.first ?? 0
+        let middle = sorted[sorted.count / 2]
+        let limit = best + Self.danceExitShare * (middle - best)
+        return gaps.map { $0 <= limit }
+    }
+
+    /// How close to his idle sit a frame must be to end on, as a share of
+    /// the way from the take's closest frame to its middle one.
+    private static let danceExitShare = 0.5
 
     /// Grab and world moves are checked by the caller. The Dock biting into
     /// the played skin, or the pointer in the hop zone, hands him to physics.

@@ -53,6 +53,38 @@ final class BeatMeterTests: XCTestCase {
         XCTAssertEqual(meter.beat, 0.50, accuracy: 0.05)
     }
 
+    /// Kicks with hats between. While the song plays the last kick is never
+    /// more than a beat old. When it stops, the missing kick shows within a
+    /// beat and a bit, long before `hearing` lets go.
+    func testAMissedKickShowsAtOnceWhenTheMusicStops() {
+        var meter = BeatMeter()
+        var t = 0.0
+        var lastKick = 0.0
+        var longest = 0.0
+        var step = 0
+        while t < 6 {
+            // 5 ms steps: a kick every 112, a hat halfway between.
+            let kick = step % 112 == 0
+            let hat = step % 112 == 56
+            meter.addFlux(time: t, value: kick ? 0.4 : (hat ? 0.15 : 0))
+            meter.push(time: t, level: kick ? 0.4 : (hat ? 0.1 : 0.02))
+            if kick { lastKick = t }
+            if t > 3 { longest = max(longest, meter.sinceKick) }
+            step += 1
+            t = Double(step) * 0.005
+        }
+        XCTAssertTrue(meter.hearing)
+        XCTAssertLessThan(longest, 0.6, "a playing song looked kickless for \(longest) s")
+        // Silence: hats stop too.
+        while t < lastKick + 0.56 * 1.4 {
+            meter.addFlux(time: t, value: 0)
+            meter.push(time: t, level: 0)
+            t += 0.005
+        }
+        XCTAssertTrue(meter.hearing, "hearing should still hold on")
+        XCTAssertGreaterThan(meter.sinceKick, 0.56 * 1.3, "the missed kick did not show")
+    }
+
     func testLoudPeaksCountAsAHardKick() {
         var meter = BeatMeter()
         _ = feedPeaks(&meter, every: 0.47, until: 2.0, level: 0.40)

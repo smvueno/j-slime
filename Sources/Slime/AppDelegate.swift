@@ -259,7 +259,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             beat: speakers.beat,
             drive: speakers.drive,
             phase: speakers.phase,
-            weight: speakers.weight
+            weight: speakers.weight,
+            sinceKick: speakers.sinceKick
         )
         sim.advance(frameDt: dt)
         let drew = overlays.present(sim.renderState)

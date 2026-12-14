@@ -14,9 +14,11 @@ let dock = DockShape(box: Box(300, 0, 1100, 70), cornerRadius: 18, sink: 4)
 let world = WorldGeometry(screens: [screen], dock: dock)
 
 // `SlimeStudio dances` records only the dance takes. No argument records both.
+// `SlimeStudio dances sway hop` records only those moves.
 let arguments = Set(CommandLine.arguments.dropFirst())
 let idleWanted = arguments.isEmpty || arguments.contains("idle")
 let dancesWanted = arguments.isEmpty || arguments.contains("dances")
+let movesWanted = arguments.subtracting(["idle", "dances"])
 
 if idleWanted {
     print("Recording idle clips into \(clips.path)")
@@ -29,14 +31,14 @@ if idleWanted {
 }
 if dancesWanted {
     print("Recording dance takes into \(clips.path)")
-    try ClipStudio.recordDances(in: clips, world: world) { report in
+    try ClipStudio.recordDances(in: clips, world: world, moves: movesWanted) { report in
         let line = String(
             format: "%@ %@  frames=%d  seam=%.2f pt  drift=(%.1f, %.1f)  squash=%.0f%%",
             report.folder, report.take, report.preview.frames.count, report.seam,
             report.drift.x, report.drift.y, report.squash * 100
         )
         print(line)
-        if report.seam >= 1.5 { print("  seam is over 1.5 pt") }
+        if report.seam >= 1 { print("  seam is over 1 pt") }
         saveGIF(report.preview)
     }
 }

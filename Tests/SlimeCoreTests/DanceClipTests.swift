@@ -126,6 +126,39 @@ final class DanceClipTests: XCTestCase {
         XCTAssertGreaterThan(sim.physicsSteps, steps)
     }
 
+    /// The song ends: no kick comes on the next beat. He stops within 0.7 s
+    /// of where that kick should have been, long before the speakers' 1.5 s
+    /// of silence, and settles into his sit without springing up past it.
+    func testAMissedKickEndsTheDanceSoonAndHeSettles() throws {
+        for beat in [0.42, 0.56, 0.78] {
+            let sim = try recordedDancer()
+            let sit = sitHeight(sim)
+            var clock = Clock()
+            XCTAssertTrue(clock.run(sim, beat: beat, until: { $0.isDancingFromClips }))
+            for _ in 0 ..< 120 { clock.tick(sim, beat: beat, drive: 1) }
+            // The last kick was the last whole beat. Hearing holds on.
+            let lastKick = floor(clock.time / beat) * beat
+            var time = clock.time
+            var ended: Double?
+            var heights: [Double] = []
+            while time < lastKick + beat + 2.0 {
+                time += 1.0 / 60
+                sim.hear(hearing: true, beat: beat, drive: 1, phase: -1, weight: 1, sinceKick: time - lastKick)
+                sim.advance(frameDt: 1.0 / 60)
+                if ended == nil, !sim.isDancingFromClips { ended = time }
+                // His settle, before an idle take may begin a move of its own.
+                if let ended, time < ended + 0.6 { heights.append(height(sim.renderState.outline)) }
+            }
+            let stop = try XCTUnwrap(ended, "beat \(beat): he kept dancing") - (lastKick + beat)
+            XCTAssertLessThan(stop, 0.7, "beat \(beat): he danced \(stop) s past the end")
+            let tallest = heights.max() ?? 0
+            XCTAssertLessThan(tallest, sit + 2, "beat \(beat): he sprang up to \(tallest) after the dance (sit \(sit))")
+            var step = 0.0
+            for (a, b) in zip(heights, heights.dropFirst()) { step = max(step, abs(a - b)) }
+            XCTAssertLessThan(step, 1.5, "beat \(beat): his height jumped \(step) pt in a frame after the dance")
+        }
+    }
+
     func testTheShippedAppKeepsTheFormulaDance() throws {
         let sim = SlimeSimulation(world: w, seed: 1)
         sim.useClips(try ClipLibrary.load(from: clipsRoot()), seed: 3)
@@ -183,6 +216,19 @@ final class DanceClipTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/SlimeCore/Clips")
+    }
+
+    private func height(_ outline: [Vec2]) -> Double {
+        let ys = outline.map(\.y)
+        return (ys.max() ?? 0) - (ys.min() ?? 0)
+    }
+
+    /// His idle sit height, from the shipped still takes.
+    private func sitHeight(_ sim: SlimeSimulation) -> Double {
+        let library = try? ClipLibrary.load(from: clipsRoot())
+        let card = library?.cards.first { $0.name == "stay-still" }
+        let heights = card?.takes.flatMap { $0.frames.map { height($0.positions) } } ?? []
+        return heights.reduce(0, +) / Double(max(heights.count, 1))
     }
 
     private func belly(_ sim: SlimeSimulation) -> Double {

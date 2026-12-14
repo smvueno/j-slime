@@ -14,7 +14,7 @@ import SlimeRender
 /// Normal `swift test` skips this.
 /// `SLIME_SHOWREEL=1 swift test --filter Showreel` writes `docs/media/*.gif`
 /// and contact sheets in `build/showreel/`. The dance film is not for the
-/// README: `SLIME_SHOWREEL_ONLY=dance-bounce` writes it to `build/showreel/` only.
+/// README: `SLIME_SHOWREEL_ONLY=dance-bounce,dance-sway` writes those to `build/showreel/` only.
 final class ShowreelTests: XCTestCase {
     func testShowreel() throws {
         guard ProcessInfo.processInfo.environment["SLIME_SHOWREEL"] == "1" else { return }
@@ -42,9 +42,11 @@ final class ShowreelTests: XCTestCase {
         if wanted("throw") { try studio.throwScene() }
         if wanted("poke") { try studio.poke() }
         if wanted("happy") { try studio.pet() }
-        // `SLIME_SHOWREEL_ONLY=dance-bounce` films the recorded bounce to a drum
-        // track, into `build/showreel/` only.
-        if wanted("dance-bounce", readme: false) { try studio.danceBounce() }
+        // `SLIME_SHOWREEL_ONLY=dance-bounce` films a recorded move to a drum
+        // track, into `build/showreel/` only. One scene per move.
+        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod"] where wanted("dance-\(move)", readme: false) {
+            try studio.danceFilm(move: move)
+        }
     }
 }
 
@@ -1068,7 +1070,18 @@ private struct DrumTrack {
     var sections: [Section] = []
     var kicks: [Kick] = []
 
-    init(lead: Double, parts: [(bpm: Double, bars: Int)], tail: Double) {
+    /// After the first `strongBars` bars of each part the kick is thin.
+    /// 0 keeps every bar full.
+    var strongBars = 0
+
+    /// True in the full-kick bars of a part.
+    func isStrong(at time: Double) -> Bool {
+        guard let kick = kicks.last(where: { $0.time <= time }) else { return true }
+        return strongBars == 0 || kick.bar < strongBars
+    }
+
+    init(lead: Double, parts: [(bpm: Double, bars: Int)], tail: Double, strongBars: Int = 0) {
+        self.strongBars = strongBars
         var time = lead
         for part in parts {
             let beat = 60 / part.bpm
@@ -1113,7 +1126,8 @@ private struct DrumTrack {
             previous = raw
         }
         for kick in kicks {
-            add(kickWave, at: kick.time, gain: kick.onBar ? 0.85 : 0.55)
+            let thin: Float = strongBars > 0 && kick.bar >= strongBars ? 0.45 : 1
+            add(kickWave, at: kick.time, gain: (kick.onBar ? 0.85 : 0.55) * thin)
             add(hatWave, at: kick.time + 0.5 * sections[kick.section].beat, gain: 0.16)
         }
         samples = mix.map { max(-0.98, min(0.98, $0)) }
@@ -1182,19 +1196,84 @@ private struct TapFeed {
     }
 }
 
+/// What each move's sync is measured on: a number from his outline that
+/// peaks once a loop. Where it peaks in the strong take, against the kick,
+/// is where it should peak in the film. The film's error is the sync.
+private enum DanceSignature {
+    /// Flattest: the bounce and the nod.
+    case flattest
+    /// Highest centroid: the top of a hop or a pop.
+    case highest
+    /// Tipped furthest to his right: the sway.
+    case leanRight
+    /// His right side bulging furthest past his left: the shimmy.
+    case bulgeRight
+
+    init(move: String) {
+        switch move {
+        case "hop", "pop": self = .highest
+        case "sway": self = .leanRight
+        case "shimmy": self = .bulgeRight
+        default: self = .flattest
+        }
+    }
+
+    func value(_ points: [Vec2]) -> Double {
+        guard !points.isEmpty else { return 0 }
+        var lo = Vec2(Double.infinity, Double.infinity)
+        var hi = Vec2(-Double.infinity, -Double.infinity)
+        var sum = Vec2.zero
+        for p in points {
+            lo = Vec2(min(lo.x, p.x), min(lo.y, p.y))
+            hi = Vec2(max(hi.x, p.x), max(hi.y, p.y))
+            sum = sum + p
+        }
+        let c = sum / Double(points.count)
+        switch self {
+        case .flattest:
+            return -(hi.y - lo.y)
+        case .highest:
+            return c.y
+        case .leanRight:
+            let mid = (lo.y + hi.y) / 2
+            let top = points.filter { $0.y > mid + (hi.y - mid) * 0.4 }
+            let bottom = points.filter { $0.y < lo.y + (mid - lo.y) * 0.6 }
+            func meanX(_ ps: [Vec2]) -> Double { ps.isEmpty ? c.x : ps.reduce(0.0) { $0 + $1.x } / Double(ps.count) }
+            return meanX(top) - meanX(bottom)
+        case .bulgeRight:
+            return (hi.x - c.x) - (c.x - lo.x)
+        }
+    }
+}
+
 extension ReelStudio {
-    /// The recorded bounce to a drum track at about 77, 107 and 143 BPM.
-    /// Writes `dance-bounce.gif` (the locked bars), a sheet, an MP4 with the
-    /// drums, and the sync between each kick and his flattest frame.
-    func danceBounce() throws {
-        let name = "dance-bounce"
+    /// A recorded dance move to a drum track at about 77, 107 and 143 BPM.
+    /// Each tempo plays four strong bars, then four soft ones (a thin kick),
+    /// so a change of tempo is heard on full kicks.
+    /// Writes `dance-<move>.gif`, an MP4 with the drums, a contact sheet
+    /// (one row per tempo and strength), and the sync of each loop's peak.
+    func danceFilm(move: String) throws {
+        let name = "dance-\(move)"
         let fps = 60.0
-        let track = DrumTrack(lead: 1.0, parts: [(77, 6), (107, 6), (143, 6)], tail: 3.0)
+        let barsPerHalf = 4
+        let track = DrumTrack(
+            lead: 1.0,
+            parts: [(77, 2 * barsPerHalf), (107, 2 * barsPerHalf), (143, 2 * barsPerHalf)],
+            tail: 3.0,
+            strongBars: barsPerHalf
+        )
         let wav = work.appendingPathComponent("\(name).wav")
         try track.writeWAV(to: wav)
+        guard let card = clips.cards.first(where: { $0.move == move }) else {
+            throw ReelError.gif("no \(name) card")
+        }
+        let takeBeats = card.beats ?? 1
+        let loopKicks = max(1, Int(takeBeats.rounded()))
+        let signature = DanceSignature(move: move)
 
         let rig = Rig(desk: desk, clips: clips, seed: 5)
         rig.sim.usesRecordedDance = true
+        rig.sim.recordedDanceMove = move
         rig.recording = false
         rig.wait(2)
 
@@ -1202,71 +1281,120 @@ extension ReelStudio {
         var tap = TapFeed()
         var shots: [Shot] = []
         var heights: [Double] = []
+        var signal: [Double] = []
         var dancing: [Bool] = []
-        var frameLog = "time,height,dancing,hearing,beat,phase,drive\n"
+        var frameLog = "time,height,signal,dancing,hearing,beat,phase,drive,sinceKick\n"
         let total = Int((Double(track.samples.count) / DrumTrack.rate * fps).rounded(.down))
         for frame in 0 ..< total {
             let now = Double(frame + 1) / fps
             tap.feed(track, until: now, into: &meter)
-            rig.sim.hear(hearing: meter.hearing, beat: meter.beat, drive: meter.drive, phase: meter.phase, weight: meter.weight)
+            // The size of the move follows the bar: thin kicks soft, full kicks strong.
+            let strong = track.isStrong(at: now)
+            let drive = meter.hearing ? (strong ? 1.0 : 0.2) : 0
+            rig.sim.hear(
+                hearing: meter.hearing, beat: meter.beat, drive: drive, phase: meter.phase,
+                weight: meter.weight, sinceKick: meter.sinceKick
+            )
             rig.sim.setPointer(nil)
             rig.sim.advance(frameDt: 1 / fps)
             let state = rig.sim.renderState
             shots.append(Shot(state: state, cursor: nil, pressed: false, activity: rig.sim.mind.activity))
             let ys = state.outline.map(\.y)
             heights.append((ys.max() ?? 0) - (ys.min() ?? 0))
+            signal.append(signature.value(state.outline))
             dancing.append(rig.sim.isDancingFromClips)
             frameLog += String(
-                format: "%.4f,%.2f,%d,%d,%.4f,%.3f,%.2f\n", now, heights.last!, dancing.last! ? 1 : 0,
-                meter.hearing ? 1 : 0, meter.beat, meter.phase, meter.drive
+                format: "%.4f,%.2f,%.3f,%d,%d,%.4f,%.3f,%.2f,%.3f\n", now, heights.last!, signal.last!, dancing.last! ? 1 : 0,
+                meter.hearing ? 1 : 0, meter.beat, meter.phase, drive, meter.sinceKick
             )
         }
         try frameLog.write(to: work.appendingPathComponent("\(name)-frames.csv"), atomically: true, encoding: .utf8)
         // Frame k shows the moment (k + 1) / fps.
         func frameTime(_ index: Double) -> Double { (index + 1) / fps }
 
-        // Sync: each kick against his flattest frame within half a beat.
-        var report = "tempo  kicks  mean(ms)  mean|.|(ms)  worst(ms)  squash\n"
-        var kickLog = "\nEvery kick (time s, section, bar, his flattest frame minus the kick):\n"
-        var summary: [String] = []
-        for (index, section) in track.sections.enumerated() {
-            var offsets: [Double] = []
-            var squashes: [Double] = []
-            for kick in track.kicks where kick.section == index {
-                let lo = max(0, Int(((kick.time - 0.4 * section.beat) * fps).rounded()) - 1)
-                let hi = min(heights.count - 1, Int(((kick.time + 0.4 * section.beat) * fps).rounded()) - 1)
-                guard lo < hi, dancing[lo ... hi].allSatisfy({ $0 }) else {
-                    kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing\n", kick.time, section.bpm, kick.bar + 1)
-                    continue
-                }
-                var best = lo
-                for k in lo ... hi where heights[k] < heights[best] { best = k }
-                var at = Double(best)
-                if best > 0, best < heights.count - 1 {
-                    let a = heights[best - 1], b = heights[best], c = heights[best + 1]
-                    let curve = a - 2 * b + c
-                    if curve > 1e-9 { at += max(-0.5, min(0.5, 0.5 * (a - c) / curve)) }
-                }
-                let offset = (frameTime(at) - kick.time) * 1000
-                let top = heights[lo ... hi].max() ?? 1
-                kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  %+6.1f ms  squash %3.0f%%\n", kick.time, section.bpm, kick.bar + 1, offset, 100 * (1 - heights[best] / max(top, 1e-6)))
-                guard kick.bar >= 2 else { continue }
-                offsets.append(offset)
-                squashes.append(1 - heights[best] / max(top, 1e-6))
-            }
-            guard !offsets.isEmpty else { continue }
-            let mean = offsets.reduce(0, +) / Double(offsets.count)
-            let meanAbs = offsets.map(abs).reduce(0, +) / Double(offsets.count)
-            let worst = offsets.map(abs).max() ?? 0
-            let squash = squashes.reduce(0, +) / Double(squashes.count)
-            let line = String(format: "%3.0f BPM  %3d  %+7.1f  %7.1f  %7.1f  %4.0f%%", section.bpm, offsets.count, mean, meanAbs, worst, squash * 100)
-            report += line + "\n"
-            summary.append(line)
+        // Where the signature peaks in each band's strong take, in beats after the hit.
+        func expectedBeat(for bpm: Double) -> Double {
+            let band = ["b42": 0.42, "b56": 0.56, "b78": 0.78].min { abs(log(60 / bpm / $0.value)) < abs(log(60 / bpm / $1.value)) }!.key
+            guard let take = card.takes.first(where: { $0.name == "take-\(band)-strong" }) else { return 0 }
+            let values = take.frames.map { signature.value($0.positions) }
+            let best = values.indices.max { values[$0] < values[$1] } ?? 0
+            return Double(best) / Double(take.frames.count) * takeBeats
         }
-        try (report + kickLog).write(to: work.appendingPathComponent("\(name)-sync.txt"), atomically: true, encoding: .utf8)
-        fputs("dance-bounce sync (after the first two bars of each section):\n\(report)", stderr)
 
-        // Pictures: the whole run to the MP4, the locked bars to the GIF.
+        // Sync: each loop's peak against where the take puts it after the kick.
+        var report = "\(name): the \(signature) peak of each loop against the kick it belongs to.\n"
+        report += "tempo  part    loops  mean(ms)  mean|.|(ms)  worst(ms)\n"
+        var kickLog = "\nEvery loop (kick time s, tempo, bar, peak minus where the take puts it):\n"
+        var sectionLines: [String] = []
+        for (index, section) in track.sections.enumerated() {
+            let expect = expectedBeat(for: section.bpm) * section.beat
+            let kicks = track.kicks.filter { $0.section == index }
+            // A two-beat move peaks after every other kick. Use the kicks whose peaks are clearer.
+            func peak(_ kick: DrumTrack.Kick) -> (at: Double, value: Double)? {
+                let centre = kick.time + expect
+                let half = 0.3 * section.beat * Double(loopKicks)
+                let lo = max(0, Int(((centre - half) * fps).rounded()) - 1)
+                let hi = min(signal.count - 1, Int(((centre + half) * fps).rounded()) - 1)
+                guard lo < hi, dancing[lo ... hi].allSatisfy({ $0 }) else { return nil }
+                var best = lo
+                for k in lo ... hi where signal[k] > signal[best] { best = k }
+                var at = Double(best)
+                if best > 0, best < signal.count - 1 {
+                    let a = signal[best - 1], b = signal[best], c = signal[best + 1]
+                    let curve = a - 2 * b + c
+                    if curve < -1e-9 { at += max(-0.5, min(0.5, 0.5 * (a - c) / curve)) }
+                }
+                return (frameTime(at), signal[best])
+            }
+            var parity = 0
+            if loopKicks > 1 {
+                var scores = [Double](repeating: 0, count: loopKicks)
+                for (k, kick) in kicks.enumerated() where kick.bar >= 2 {
+                    scores[k % loopKicks] += peak(kick)?.value ?? 0
+                }
+                parity = scores.indices.max { scores[$0] < scores[$1] } ?? 0
+            }
+            for (label, strongHalf) in [("strong", true), ("soft", false)] {
+                var offsets: [Double] = []
+                for (k, kick) in kicks.enumerated() where k % loopKicks == parity {
+                    let barInHalf = strongHalf ? kick.bar : kick.bar - barsPerHalf
+                    guard (kick.bar < barsPerHalf) == strongHalf else { continue }
+                    guard let found = peak(kick) else {
+                        kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing\n", kick.time, section.bpm, kick.bar + 1)
+                        continue
+                    }
+                    let offset = (found.at - (kick.time + expect)) * 1000
+                    kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  %@  %+6.1f ms\n", kick.time, section.bpm, kick.bar + 1, label, offset)
+                    // The first two bars of each part settle the size and the clock.
+                    guard barInHalf >= 2 else { continue }
+                    offsets.append(offset)
+                }
+                guard !offsets.isEmpty else { continue }
+                let mean = offsets.reduce(0, +) / Double(offsets.count)
+                let meanAbs = offsets.map(abs).reduce(0, +) / Double(offsets.count)
+                let worst = offsets.map(abs).max() ?? 0
+                let line = String(format: "%3.0f BPM  %-6@  %3d  %+7.1f  %7.1f  %7.1f", section.bpm, label, offsets.count, mean, meanAbs, worst)
+                report += line + "\n"
+                sectionLines.append(line)
+            }
+        }
+        // When the music stops: the end is where the next kick would have been.
+        let musicEnd = (track.kicks.last?.time ?? 0) + (track.sections.last?.beat ?? 0.5)
+        let endIndex = dancing.lastIndex(of: true) ?? 0
+        let stopped = frameTime(Double(endIndex + 1)) - musicEnd
+        var after: [Double] = []
+        for k in (endIndex + 1) ..< min(heights.count, endIndex + 1 + Int(0.6 * fps)) { after.append(heights[k]) }
+        var largestStep = 0.0
+        for (a, b) in zip(after, after.dropFirst()) { largestStep = max(largestStep, abs(a - b)) }
+        let before = Array(heights[max(0, endIndex - Int(fps)) ... endIndex])
+        report += String(
+            format: "\nMusic ends %.2f s; he stops dancing %.2f s later. Height in the 0.6 s after: %.1f to %.1f pt, largest step %.2f pt/frame. Last second of dance: %.1f to %.1f pt.\n",
+            musicEnd, stopped, after.min() ?? 0, after.max() ?? 0, largestStep, before.min() ?? 0, before.max() ?? 0
+        )
+        try (report + kickLog).write(to: work.appendingPathComponent("\(name)-sync.txt"), atomically: true, encoding: .utf8)
+        fputs("\(name) sync (after the first two bars of each part):\n\(report)", stderr)
+
+        // Pictures: the whole run to the MP4, the strong bars to the GIF.
         let view = Box(500 - 128, -6, 500 + 128, 138)
         let compositor = Compositor(renderer: renderer, desk: desk, view: view)
         let folder = work.appendingPathComponent(name, isDirectory: true)
@@ -1282,27 +1410,31 @@ extension ReelStudio {
             track.kicks.last { $0.time <= time }
         }
         var gifCount = 0
-        // Sheet: one row per tempo at the kick and just after it, then the
-        // slow tempo sinking into its next kick. Keyed by frame index.
+        // Sheet: one row per tempo and strength, four moments through one loop.
         var sheetWanted: [Int: (cell: Int, caption: String)] = [:]
-        func want(section: Int, bar: Int, phases: [Double], row: Int) {
-            let part = track.sections[section]
-            let kick = track.kicks.filter { $0.section == section && $0.bar == bar }[0]
-            for (column, phase) in phases.enumerated() {
-                let frame = Int(((kick.time + phase * part.beat) * fps).rounded()) - 1
-                sheetWanted[frame] = (row * 4 + column, String(format: "%.0f BPM  %+.2f beat", part.bpm, phase))
+        for index in track.sections.indices {
+            let part = track.sections[index]
+            for (half, label) in [(0, "strong"), (1, "soft")] {
+                let bar = half * barsPerHalf + 2
+                let kick = track.kicks.filter { $0.section == index && $0.bar == bar }[0]
+                let row = index * 2 + half
+                for column in 0 ..< 4 {
+                    let phase = Double(column) / 4 * takeBeats
+                    let frame = Int(((kick.time + phase * part.beat) * fps).rounded()) - 1
+                    sheetWanted[frame] = (row * 4 + column, String(format: "%.0f BPM %@  %+.2f beat", part.bpm, label, phase))
+                }
             }
         }
-        for index in track.sections.indices {
-            want(section: index, bar: 3, phases: [0, 0.08, 0.16, 0.5], row: index)
-        }
-        want(section: 0, bar: 4, phases: [0.3, 0.7, 0.86, 0.95], row: 3)
         var sheetCells: [Int: CGImage] = [:]
 
         for (index, shot) in shots.enumerated() {
             let time = frameTime(Double(index))
             let section = sectionIndex(at: time)
-            var label = section.map { String(format: "%.0f BPM", track.sections[$0].bpm) } ?? ""
+            var label = ""
+            if let section {
+                let strong = track.isStrong(at: time)
+                label = String(format: "%@  %.0f BPM  %@", move, track.sections[section].bpm, strong ? "strong" : "soft")
+            }
             if !dancing[index], section != nil { label += "  listening" }
             var flash = 0.0
             if let kick = lastKick(before: time) {
@@ -1310,7 +1442,8 @@ extension ReelStudio {
             }
             let image = decorate(compositor.frame(shot), label: label, flash: flash)
             try encoder.add(image)
-            if let section, track.kicks.contains(where: { $0.section == section && $0.bar >= 2 && $0.time <= time }),
+            if let section, track.isStrong(at: time),
+               track.kicks.contains(where: { $0.section == section && $0.bar >= 2 && $0.time <= time }),
                index % stride3 == 0
             {
                 writeReelPNG(image, to: folder.appendingPathComponent(String(format: "frame-%04d.png", gifCount)))
