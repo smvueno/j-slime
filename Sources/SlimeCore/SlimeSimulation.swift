@@ -659,6 +659,7 @@ public final class SlimeSimulation {
     /// Draw rate while a clip or blend owns the skin. Nil means physics,
     /// and the overlay keeps its own active and calm rates.
     public var clipPace: ClipFramePace? {
+        if case .dance = clipMode { return .moving }
         switch clipAction {
         case .stayStill, .lookAround, .nap:
             return .calm
@@ -740,6 +741,8 @@ public final class SlimeSimulation {
     public func useClips(_ library: ClipLibrary, seed: UInt64) {
         clipLibrary = library
         chooser = ClipChooser(seed: seed)
+        danceDirector = DanceDirector(cards: library.cards, seed: seed)
+        danceExits = [:]
         calmSitTime = 0
         if isPlayingClip { leaveClip() }
     }
@@ -1244,47 +1247,105 @@ public final class SlimeSimulation {
     // MARK: - Recorded dance
 
     /// Internal switch: the dance plays recorded moves (`dancing` cards)
-    /// instead of reshaping a frozen sit by formula. The shipped app leaves
-    /// it off until the owner approves the moves. The film and tests set it.
-    public var usesRecordedDance = false
+    /// instead of reshaping a frozen sit by formula. On by default; the
+    /// formula path stays behind it until a later task deletes it.
+    public var usesRecordedDance = true
 
-    /// Which recorded move the dance plays (a `move:` on a `dancing` card).
-    /// The film and tests set it. Choosing between moves comes later.
-    public var recordedDanceMove = "bounce"
+    /// One recorded move to play throughout, for the films and tests.
+    /// Nil lets the dance director choose moves from the song.
+    public var recordedDanceMove: String?
 
-    /// One recorded move on the beat. Soft and strong takes have the same
-    /// timing, so their frames are mixed point by point.
-    private struct DancingClip {
+    /// One switch between two recorded takes, for the film and the tests.
+    public struct DanceSwitch: Sendable {
+        /// Beat count where the new take took over.
+        public var beat: Double
+        public var from: String
+        public var to: String
+        /// Largest distance of a skin point between the two takes at the join, pt.
+        public var gap: Double
+        /// Seconds of cross-fade.
+        public var fade: Double
+        /// Largest per-frame step a skin point made on top of the new
+        /// take's own motion while the fade ran, pt.
+        public var step: Double
+    }
+
+    /// The latest switches, oldest first. Capped, so a long song cannot grow it.
+    public private(set) var danceSwitches: [DanceSwitch] = []
+    private var danceDirector: DanceDirector?
+    private var danceExits: [String: [Bool]] = [:]
+
+    /// The move playing now, or nil when no recorded dance is.
+    public var danceMoveName: String? {
+        guard case .dance(let move) = clipMode else { return nil }
+        return move.current.move
+    }
+
+    /// The song's energy as the director hears it, 0 to 1.
+    public var danceEnergy: Double { danceDirector?.level ?? 0 }
+
+    /// One recorded move at one tempo band. Soft and strong takes have the
+    /// same timing, so their frames are mixed point by point.
+    private struct DanceLayer {
+        var move: String
+        var director: Int
         var soft: ClipTake
         var strong: ClipTake
         /// Seconds per beat the takes were recorded at.
         var recordedBeat: Double
         var takeBeats: Double
         var hit: Double
+        /// Beat count frame 0 (after `hit`) was on when this move began.
+        var startBeat: Double
         var seat: Vec2
+        /// Frames of the strong take he may leave the dance from.
+        var exits: [Bool]
+
+        func unit(_ beats: Double) -> Double {
+            let value = (beats - startBeat - hit) / takeBeats
+            let wrapped = value - floor(value)
+            return wrapped < 0 ? wrapped + 1 : wrapped
+        }
+    }
+
+    private struct PendingSwitch {
+        var layer: DanceLayer
+        var atBeat: Double
+        var gap: Double
+    }
+
+    private struct DancingClip {
+        var current: DanceLayer
+        /// The take fading out after a switch.
+        var outgoing: DanceLayer?
+        var fadeAge = 0.0
+        var fadeLength = 0.0
+        var lastOffset: [Vec2] = []
+        var fadeStep = 0.0
+        var pending: PendingSwitch?
+        var pendingAfter: PendingSwitch?
+        /// Next bar line, in beats. Moves change three beats ahead of it.
+        var nextBar: Double
         /// 0 is the soft take, 1 the strong one.
         var size: Double
         /// Beat count drawn last frame.
         var beats: Double
         /// Seconds per beat used last frame.
         var period: Double
-        /// Skin to blend from, at the start or at a change of band.
+        /// Live skin to blend from at the start.
         var fromPositions: [Vec2]?
         var fromVelocities: [Vec2]?
-        var blendAge: Double
+        var blendAge = 0.0
         /// The music stopped: play on to the next frame that is close to his
         /// idle sit, then settle into it.
-        var ending: Bool
-        /// Frames of the strong take he may leave the dance from.
-        var exits: [Bool]
+        var ending = false
     }
 
     /// Where the dance is inside its take, in frames, or nil when no
     /// recorded dance is playing. Tests read this to check the kick.
     var danceFrame: Double? {
         guard case .dance(let move) = clipMode else { return nil }
-        let take = move.strong
-        return unitValue((move.beats - move.hit) / move.takeBeats) * Double(take.frames.count)
+        return move.current.unit(move.beats) * Double(move.current.strong.frames.count)
     }
 
     public var isDancingFromClips: Bool {
@@ -1293,16 +1354,20 @@ public final class SlimeSimulation {
     }
 
     private func playAnyDanceFrame(frameDt: Double) -> Bool {
-        if usesRecordedDance, recordedDanceCard() != nil {
+        if usesRecordedDance, canDanceFromClips {
             return playRecordedDance(frameDt: frameDt)
         }
         return playDanceFrame(frameDt: frameDt)
     }
 
-    private func recordedDanceCard() -> ClipCard? {
+    private var canDanceFromClips: Bool {
+        if let recordedDanceMove { return danceCard(recordedDanceMove) != nil }
+        return danceDirector.map { !$0.moves.isEmpty } ?? false
+    }
+
+    private func danceCard(_ move: String) -> ClipCard? {
         clipLibrary?.cards.first { card in
-            card.kind == .clip && card.situation == .dancing && card.move == recordedDanceMove
-                && card.takes.count >= 2
+            card.kind == .clip && card.situation == .dancing && card.move == move && card.takes.count >= 2
         }
     }
 
@@ -1313,8 +1378,29 @@ public final class SlimeSimulation {
     }
 
     private static let missedKickGrace = 0.12
+    private static let danceSwitchLog = 64
+
+    private func makeLayer(_ move: String, director: Int, band: Double, startBeat: Double) -> DanceLayer? {
+        guard let card = danceCard(move), let takes = danceTakes(card, band: band) else { return nil }
+        let exits: [Bool]
+        let key = "\(move)/\(takes.strong.name)"
+        if let cached = danceExits[key] {
+            exits = cached
+        } else {
+            exits = exitFrames(takes.strong)
+            danceExits[key] = exits
+        }
+        return DanceLayer(
+            move: move, director: director, soft: takes.soft, strong: takes.strong,
+            recordedBeat: band, takeBeats: card.beats ?? 1, hit: card.hit ?? 0,
+            startBeat: startBeat, seat: pinnedSeat(for: takes.strong), exits: exits
+        )
+    }
 
     private func playRecordedDance(frameDt: Double) -> Bool {
+        if hearing {
+            danceDirector?.listen(dt: frameDt, drive: drive, weight: weight)
+        }
         if case .dance(var move) = clipMode {
             if body.isGrabbed || worldMoved || danceInterruptedWhilePlaying() {
                 leaveClip()
@@ -1331,33 +1417,24 @@ public final class SlimeSimulation {
             }
             if playing, !move.ending {
                 move.period = dance.bodyBeatSeconds
-                let heard = dance.beatCount
-                // A new band waits for a kick, then blends across.
-                if let better = betterBand(for: move.period, current: move.recordedBeat),
-                   floor(heard / move.takeBeats) > floor(move.beats / move.takeBeats),
-                   let card = recordedDanceCard(),
-                   let takes = danceTakes(card, band: better)
-                {
-                    move.soft = takes.soft
-                    move.strong = takes.strong
-                    move.recordedBeat = better
-                    move.exits = exitFrames(takes.strong)
-                    move.fromPositions = body.positions
-                    move.fromVelocities = body.velocities
-                    move.blendAge = 0
+                move.beats = dance.beatCount
+                if move.pending == nil, move.pendingAfter == nil, move.beats >= move.nextBar - 3 {
+                    planBar(&move)
                 }
-                move.beats = heard
             } else {
                 move.ending = true
+                move.pending = nil
+                move.pendingAfter = nil
                 move.beats += frameDt / max(move.period, 0.05)
-                let count = move.exits.count
-                let index = min(count - 1, Int(unitValue((move.beats - move.hit) / move.takeBeats) * Double(count)))
-                if count == 0 || move.exits[index] {
+                let count = move.current.exits.count
+                let index = min(max(count - 1, 0), Int(move.current.unit(move.beats) * Double(count)))
+                if move.outgoing == nil, count == 0 || move.current.exits[index] {
                     showDance(&move, dt: frameDt)
-                    settleAfterDance()
+                    leaveClip()
                     return true
                 }
             }
+            takePendingSwitch(&move)
             showDance(&move, dt: frameDt)
             clipMode = .dance(move)
             return true
@@ -1365,6 +1442,7 @@ public final class SlimeSimulation {
 
         if !hearing || kickMissed {
             dance = MusicDance()
+            if !hearing { danceDirector?.reset() }
             return false
         }
         if body.isGrabbed { return false }
@@ -1374,35 +1452,230 @@ public final class SlimeSimulation {
         if dance.isListening { return false }
         if danceInterrupted() { return false }
         guard stillSeated(body.positions), bodyReadyToDance() || isPlayingClip else { return false }
-        guard let card = recordedDanceCard() else { return false }
         let period = dance.bodyBeatSeconds
         let band = nearestBand(for: period)
-        guard let takes = danceTakes(card, band: band) else { return false }
+        let start = floor(dance.beatCount)
         if isPlayingClip { leaveClip() }
         sitAnchor = nil
         captureSitAnchor()
-        let from = body.positions
-        let fromVelocities = body.velocities
+        let name: String
+        var index = -1
+        if let recordedDanceMove {
+            name = recordedDanceMove
+        } else if var director = danceDirector {
+            index = director.opener(beat: start)
+            name = director.moves[index].name
+            danceDirector = director
+        } else {
+            return false
+        }
+        guard let layer = makeLayer(name, director: index, band: band, startBeat: start) else { return false }
         var move = DancingClip(
-            soft: takes.soft,
-            strong: takes.strong,
-            recordedBeat: band,
-            takeBeats: card.beats ?? 1,
-            hit: card.hit ?? 0,
-            seat: .zero,
+            current: layer,
+            nextBar: start + 4,
             size: danceSizeGoal(),
             beats: dance.beatCount,
             period: period,
-            fromPositions: from,
-            fromVelocities: fromVelocities,
-            blendAge: 0,
-            ending: false,
-            exits: exitFrames(takes.strong)
+            fromPositions: body.positions,
+            fromVelocities: body.velocities
         )
-        move.seat = pinnedSeat(for: takes.strong)
         showDance(&move, dt: frameDt)
         clipMode = .dance(move)
         return true
+    }
+
+    /// Three beats before a bar line: what plays from it. A new tempo band
+    /// joins on the same bar line, the same way.
+    private func planBar(_ move: inout DancingClip) {
+        let bar = move.nextBar
+        move.nextBar += 4
+        let current = move.current
+        let band = betterBand(for: move.period, current: current.recordedBeat) ?? current.recordedBeat
+        var plan = DancePlan.keep
+        if recordedDanceMove == nil, var director = danceDirector {
+            let names = director.moves.map(\.name)
+            let size = move.size
+            plan = director.plan(bar: bar) { index in
+                guard let probe = makeLayer(names[index], director: index, band: band, startBeat: bar) else { return 0 }
+                return bestJoin(from: current, to: probe, near: bar, size: size).gap
+            }
+            danceDirector = director
+        }
+        let moves = danceDirector?.moves ?? []
+        switch plan {
+        case .keep:
+            guard band != current.recordedBeat,
+                  let layer = makeLayer(current.move, director: current.director, band: band, startBeat: current.startBeat)
+            else { return }
+            move.pending = scheduled(from: current, to: layer, near: bar, size: move.size)
+        case .change(let to):
+            guard let layer = makeLayer(moves[to].name, director: to, band: band, startBeat: bar) else { return }
+            move.pending = scheduled(from: current, to: layer, near: bar, size: move.size)
+        case .accent(let pop, let then):
+            guard let accent = makeLayer(moves[pop].name, director: pop, band: band, startBeat: bar - 2),
+                  let next = makeLayer(moves[then].name, director: then, band: band, startBeat: bar)
+            else { return }
+            move.pending = scheduled(from: current, to: accent, near: bar - 2, size: move.size)
+            move.pendingAfter = scheduled(from: accent, to: next, near: bar, size: move.size)
+        }
+    }
+
+    private func scheduled(from: DanceLayer, to: DanceLayer, near bar: Double, size: Double) -> PendingSwitch {
+        let join = bestJoin(from: from, to: to, near: bar, size: size)
+        return PendingSwitch(layer: to, atBeat: bar + join.offset, gap: join.gap)
+    }
+
+    /// Where within half a beat of the bar line the two takes are closest.
+    /// Both stay on the beat; only the moment of the cross-fade moves.
+    private func bestJoin(from a: DanceLayer, to b: DanceLayer, near bar: Double, size: Double) -> (offset: Double, gap: Double) {
+        var best = (offset: 0.0, gap: Double.infinity)
+        for step in -16 ... 14 {
+            let offset = Double(step) / 32
+            let beats = bar + offset
+            let ua = a.unit(beats)
+            let ub = b.unit(beats)
+            var gap = 0.0
+            for index in 0 ..< SoftBody.pointCount {
+                let pa = layerPoint(a, u: ua, size: size, index: index)
+                let pb = layerPoint(b, u: ub, size: size, index: index)
+                gap = max(gap, (pa - pb).length)
+                if gap >= best.gap { break }
+            }
+            if gap < best.gap { best = (offset, gap) }
+        }
+        return best
+    }
+
+    private func layerPoint(_ layer: DanceLayer, u: Double, size: Double, index: Int) -> Vec2 {
+        let count = layer.strong.frames.count
+        let at = u * Double(count)
+        let i = min(count - 1, Int(at))
+        let j = (i + 1) % count
+        let t = at - Double(i)
+        let soft = layer.soft.frames[i].positions[index] + (layer.soft.frames[j].positions[index] - layer.soft.frames[i].positions[index]) * t
+        let strong = layer.strong.frames[i].positions[index] + (layer.strong.frames[j].positions[index] - layer.strong.frames[i].positions[index]) * t
+        return layer.seat + soft + (strong - soft) * size
+    }
+
+    private func takePendingSwitch(_ move: inout DancingClip) {
+        guard let pending = move.pending, move.beats >= pending.atBeat else { return }
+        finishFade(&move)
+        let size = min(1, max(0, move.size))
+        let old = move.current
+        var offset = [Vec2](repeating: .zero, count: SoftBody.pointCount)
+        let uOld = old.unit(move.beats)
+        let uNew = pending.layer.unit(move.beats)
+        var gap = 0.0
+        for index in offset.indices {
+            offset[index] = layerPoint(old, u: uOld, size: size, index: index)
+                - layerPoint(pending.layer, u: uNew, size: size, index: index)
+            gap = max(gap, offset[index].length)
+        }
+        move.outgoing = move.current
+        move.current = pending.layer
+        move.pending = move.pendingAfter
+        move.pendingAfter = nil
+        move.fadeAge = 0
+        move.fadeStep = 0
+        move.lastOffset = offset
+        // About one pt of extra motion a frame, 60 to 160 ms.
+        move.fadeLength = gap <= 0.5 ? 0 : min(0.16, max(0.06, (gap / 1.2).rounded(.up) / 60))
+        if move.fadeLength == 0 { move.outgoing = nil }
+        let record = DanceSwitch(
+            beat: move.beats, from: move.outgoing?.move ?? "", to: pending.layer.move,
+            gap: gap, fade: move.fadeLength, step: 0
+        )
+        if danceSwitches.count >= Self.danceSwitchLog { danceSwitches.removeFirst() }
+        danceSwitches.append(record)
+    }
+
+    private func finishFade(_ move: inout DancingClip) {
+        guard move.outgoing != nil, !danceSwitches.isEmpty else { return }
+        danceSwitches[danceSwitches.count - 1].step = move.fadeStep
+        move.outgoing = nil
+    }
+
+    /// Grab and world moves are checked by the caller. The Dock biting into
+    /// the played skin, or the pointer in the hop zone, hands him to physics.
+    private func danceInterruptedWhilePlaying() -> Bool {
+        let contact = playbackDock(body.positions)
+        if contact.overlapping { return true }
+        return pointerPushes(contact)
+    }
+
+    private func layerFrame(_ layer: DanceLayer, beats: Double, size: Double, speed: Double) -> (positions: [Vec2], velocities: [Vec2]) {
+        let u = layer.unit(beats)
+        let soft = loopSample(layer.soft, at: u)
+        let strong = loopSample(layer.strong, at: u)
+        let positions = zip(soft.positions, strong.positions).map { layer.seat + $0 + ($1 - $0) * size }
+        let velocities = zip(soft.velocities, strong.velocities).map { ($0 + ($1 - $0) * size) * speed }
+        return (positions, velocities)
+    }
+
+    private func showDance(_ move: inout DancingClip, dt: Double) {
+        let goal = danceSizeGoal()
+        move.size += (goal - move.size) * min(1, max(dt, 0) / 0.5)
+        let size = min(1, max(0, move.size))
+        // Velocities were recorded at the band's own tempo.
+        let speed = move.current.recordedBeat / max(move.period, 0.05)
+        var (positions, velocities) = layerFrame(move.current, beats: move.beats, size: size, speed: speed)
+        if move.outgoing != nil, move.lastOffset.count == positions.count {
+            // The gap at the join shrinks to nothing over the fade, on top
+            // of the new take's own motion.
+            let before = min(1, move.fadeAge / max(move.fadeLength, 1e-6))
+            move.fadeAge += min(max(dt, 0), Self.maxPresentedClipStep)
+            let amount = min(1, move.fadeAge / max(move.fadeLength, 1e-6))
+            var largest = 0.0
+            for index in positions.indices {
+                positions[index] = positions[index] + move.lastOffset[index] * (1 - amount)
+                largest = max(largest, move.lastOffset[index].length * (amount - before))
+            }
+            move.fadeStep = max(move.fadeStep, largest)
+            if amount >= 1 { finishFade(&move) }
+        }
+        if let from = move.fromPositions, let fromV = move.fromVelocities, from.count == positions.count {
+            move.blendAge += min(max(dt, 0), Self.maxPresentedClipStep)
+            let t = min(1, move.blendAge / Self.clipBlendDuration)
+            let amount = t * t * (3 - 2 * t)
+            positions = mix(from, positions, amount)
+            velocities = mix(fromV, velocities, amount)
+            if t >= 1 {
+                move.fromPositions = nil
+                move.fromVelocities = nil
+            }
+        }
+        adoptClip(positions, velocities)
+        danceLookAt(positions, seat: move.current.seat, dt: dt)
+    }
+
+    private var danceGlance = 0.0
+
+    /// The eyes dip as he flattens, lift as he springs up, and glance the
+    /// way his top is tipping (a sway, a shimmy, a fist).
+    private func danceLookAt(_ positions: [Vec2], seat: Vec2, dt: Double) {
+        var sum = Vec2.zero
+        var lo = Double.infinity
+        var hi = -Double.infinity
+        for p in positions {
+            sum = sum + p
+            lo = min(lo, p.y)
+            hi = max(hi, p.y)
+        }
+        let centroid = sum / Double(max(positions.count, 1))
+        let cut = lo + (hi - lo) * 0.6
+        var topX = 0.0
+        var topCount = 0.0
+        for p in positions where p.y > cut {
+            topX += p.x
+            topCount += 1
+        }
+        let tip = topCount > 0 ? (topX / topCount - centroid.x) / max(body.radius, 1) : 0
+        let goal = min(0.3, max(-0.3, 0.9 * tip))
+        danceGlance += (goal - danceGlance) * min(1, max(dt, 0) * 8)
+        let rise = (centroid.y - seat.y) / max(body.radius, 1)
+        let look = Vec2(danceGlance, min(0.3, max(0, 0.2 + 0.5 * rise)))
+        mind.wearDanceLook(look)
+        mind.advanceFace(dt: dt)
     }
 
     /// The idle take whose first frame is the sit a dance ends close to.
@@ -1447,45 +1720,6 @@ public final class SlimeSimulation {
     /// How close to his idle sit a frame must be to end on, as a share of
     /// the way from the take's closest frame to its middle one.
     private static let danceExitShare = 0.5
-
-    /// Grab and world moves are checked by the caller. The Dock biting into
-    /// the played skin, or the pointer in the hop zone, hands him to physics.
-    private func danceInterruptedWhilePlaying() -> Bool {
-        let contact = playbackDock(body.positions)
-        if contact.overlapping { return true }
-        return pointerPushes(contact)
-    }
-
-    private func showDance(_ move: inout DancingClip, dt: Double) {
-        let goal = danceSizeGoal()
-        move.size += (goal - move.size) * min(1, max(dt, 0) / 0.5)
-        let u = unitValue((move.beats - move.hit) / move.takeBeats)
-        let soft = loopSample(move.soft, at: u)
-        let strong = loopSample(move.strong, at: u)
-        let size = min(1, max(0, move.size))
-        // Velocities were recorded at the band's own tempo.
-        let speed = move.recordedBeat / max(move.period, 0.05)
-        var positions = zip(soft.positions, strong.positions).map { move.seat + $0 + ($1 - $0) * size }
-        var velocities = zip(soft.velocities, strong.velocities).map { ($0 + ($1 - $0) * size) * speed }
-        if let from = move.fromPositions, let fromV = move.fromVelocities, from.count == positions.count {
-            move.blendAge += min(max(dt, 0), Self.maxPresentedClipStep)
-            let t = min(1, move.blendAge / Self.clipBlendDuration)
-            let amount = t * t * (3 - 2 * t)
-            positions = mix(from, positions, amount)
-            velocities = mix(fromV, velocities, amount)
-            if t >= 1 {
-                move.fromPositions = nil
-                move.fromVelocities = nil
-            }
-        }
-        adoptClip(positions, velocities)
-        // The eyes dip a little as he flattens and lift as he springs up.
-        let centroid = positions.reduce(Vec2.zero) { $0 + $1 } / Double(max(positions.count, 1))
-        let rise = (centroid.y - move.seat.y) / max(body.radius, 1)
-        let look = Vec2(0, min(0.3, max(0, 0.2 + 0.5 * rise)))
-        mind.wearDanceLook(look)
-        mind.advanceFace(dt: dt)
-    }
 
     /// A frame between two recorded frames. The last frame runs on into frame 0.
     private func loopSample(_ take: ClipTake, at u: Double) -> ClipFrame {

@@ -159,9 +159,11 @@ final class DanceClipTests: XCTestCase {
         }
     }
 
-    func testTheShippedAppKeepsTheFormulaDance() throws {
+    /// The formula dance still works behind the switch, until it is deleted.
+    func testTheFormulaDanceStillPlaysWithTheSwitchOff() throws {
         let sim = SlimeSimulation(world: w, seed: 1)
         sim.useClips(try ClipLibrary.load(from: clipsRoot()), seed: 3)
+        sim.usesRecordedDance = false
         sim.placeOnDock()
         var clock = Clock()
         for _ in 0 ..< 240 { clock.tick(sim, beat: 0.56) }
@@ -201,6 +203,7 @@ final class DanceClipTests: XCTestCase {
         let sim = SlimeSimulation(world: w, seed: 1)
         sim.useClips(try ClipLibrary.load(from: clipsRoot()), seed: 3)
         sim.usesRecordedDance = true
+        sim.recordedDanceMove = "bounce"
         sim.placeOnDock()
         return sim
     }
