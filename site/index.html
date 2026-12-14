@@ -176,6 +176,10 @@ p { margin: 0 0 1em; }
   border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
 }
 .screen img { width: 100%; }
+/* the recordings have a black strip along the bottom: crop it away */
+.shot { width: 100%; aspect-ratio: 640 / 338; object-fit: cover; object-position: top; }
+.shot.edge { transform: scale(1.06); transform-origin: top left; }
+.shot.short { aspect-ratio: 640 / 302; }
 
 /* ---------- sections ---------- */
 section { padding: 3.5rem 0; }
@@ -183,22 +187,18 @@ section { padding: 3.5rem 0; }
 .section-head p { color: var(--ink-soft); margin: .6rem 0 0; }
 
 .clips { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
-.clip { margin: 0; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.4rem; overflow: hidden; box-shadow: var(--shadow); }
+.clip { margin: 0; display: flex; flex-direction: column; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.4rem; overflow: hidden; box-shadow: var(--shadow); }
 .clip figcaption { padding: .9rem 1.1rem 1.1rem; }
 .clip figcaption strong { display: block; font: 700 1.1rem var(--round); }
 .clip figcaption span { color: var(--ink-soft); font-size: .98rem; }
-.clip.wide { grid-column: 1 / -1; }
-@media (min-width: 46rem) {
-  .clip.wide { display: grid; grid-template-columns: 1.4fr 1fr; align-items: center; }
-  .clip.wide figcaption { padding: 1.5rem; }
-}
 
 .facts { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: .9rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 .facts li { padding-left: 1.6rem; position: relative; }
 .facts li::before { content: ""; position: absolute; left: 0; top: .55em; width: .8rem; height: .6rem; background: var(--ink); border-radius: 50% 50% 45% 45%; }
 .facts b { font-family: var(--round); }
 
-.faces { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: center; margin-top: 2.5rem; }
+.faces-label { text-align: center; font: 700 1.1rem var(--round); margin: 2.5rem 0 0; }
+.faces { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: center; margin-top: .6rem; }
 .faces img { width: clamp(4.2rem, 13vw, 6.5rem); }
 
 /* install */
@@ -232,7 +232,8 @@ th, td { text-align: left; padding: .85rem 1.1rem; border-bottom: 1px solid var(
 th { font-family: var(--round); }
 tr:last-child td { border-bottom: 0; }
 td:last-child, th:last-child { font-family: var(--round); font-weight: 800; }
-@media (min-width: 30rem) { td:last-child, th:last-child { white-space: nowrap; } }
+td:last-child, th:last-child { white-space: nowrap; }
+@media (max-width: 30rem) { th, td { padding: .8rem .8rem; } }
 .yes { color: #1f7a55; }
 .deal { color: var(--accent); }
 @media (prefers-color-scheme: dark) { .yes { color: #7fe0b3; } }
@@ -275,6 +276,7 @@ td:last-child, th:last-child { font-family: var(--round); font-weight: 800; }
 .apps .home a { background: var(--accent); color: var(--accent-ink); }
 .apps .home span { color: inherit; opacity: .85; }
 
+footer a { display: inline-block; padding: .55rem .15rem; }
 footer { padding: 2.5rem 0 3.5rem; color: var(--ink-soft); font-size: .95rem; }
 footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-edge); margin-bottom: 1.4rem; }
 </style>
@@ -295,7 +297,7 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
         <p class="fine">Free, no account. Apple silicon, macOS 15 or newer.</p>
       </div>
       <div class="screen">
-        <img src="media/hero.gif" width="640" height="324" alt="J-SLIME, a small black blob, dancing on the Dock and pumping a fist in the air" fetchpriority="high">
+        <img class="shot short" src="media/hero.gif" width="640" height="324" alt="J-SLIME, a small black blob, dancing on the Dock and pumping a fist in the air" fetchpriority="high">
       </div>
     </div>
   </div>
@@ -310,27 +312,27 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
     </div>
     <div class="clips">
       <figure class="clip">
-        <img src="media/sit.gif" width="640" height="360" loading="lazy" alt="J-SLIME sitting on the Dock, looking around and wiggling">
+        <img class="shot" src="media/sit.gif" width="640" height="360" loading="lazy" alt="J-SLIME sitting on the Dock, looking around and wiggling">
         <figcaption><strong>Sits on your Dock</strong><span>He looks around, wiggles, and hops back up if he falls off.</span></figcaption>
       </figure>
       <figure class="clip">
-        <img src="media/nap.gif" width="640" height="360" loading="lazy" alt="J-SLIME napping on the Dock">
+        <img class="shot" src="media/nap.gif" width="640" height="360" loading="lazy" alt="J-SLIME napping on the Dock">
         <figcaption><strong>Naps when you are busy</strong><span>Leave him alone for a while and he dozes off.</span></figcaption>
       </figure>
       <figure class="clip">
-        <img src="media/poke.gif" width="640" height="360" loading="lazy" alt="J-SLIME hopping out of the pointer's way on the Dock">
+        <img class="shot" src="media/poke.gif" width="640" height="360" loading="lazy" alt="J-SLIME hopping out of the pointer's way on the Dock">
         <figcaption><strong>Gets poked</strong><span>He hops out of the pointer's way. Rude, but he forgives you.</span></figcaption>
       </figure>
       <figure class="clip">
-        <img src="media/throw.gif" width="640" height="360" loading="lazy" alt="J-SLIME thrown off the Dock, then hopping back up">
+        <img class="shot edge" src="media/throw.gif" width="640" height="360" loading="lazy" alt="J-SLIME thrown off the Dock, then hopping back up">
         <figcaption><strong>Gets thrown</strong><span>Grab him, stretch him, throw him. He gets dizzy, then hops back home.</span></figcaption>
       </figure>
       <figure class="clip">
-        <img src="media/happy.gif" width="640" height="360" loading="lazy" alt="J-SLIME smiling while the pointer pets him">
+        <img class="shot" src="media/happy.gif" width="640" height="360" loading="lazy" alt="J-SLIME smiling while the pointer pets him">
         <figcaption><strong>Likes being petted</strong><span>Move the pointer over him gently and he smiles.</span></figcaption>
       </figure>
-      <figure class="clip wide">
-        <img src="media/dance.gif" width="640" height="324" loading="lazy" alt="J-SLIME dancing on the Dock to the music">
+      <figure class="clip">
+        <img class="shot short" src="media/dance.gif" width="640" height="324" loading="lazy" alt="J-SLIME dancing on the Dock to the music">
         <figcaption><strong>Dances to your music</strong><span>When your Mac plays something with a beat, he dances. He only listens for the beat: each moment of sound becomes one loudness number and is thrown away.</span></figcaption>
       </figure>
     </div>
@@ -342,6 +344,7 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
       <li><b>Soft by design.</b> 48 skin points, springs, water-balloon pressure and a soft memory of his shape, drawn as one glossy blob.</li>
     </ul>
 
+    <p class="faces-label">A few of his many faces</p>
     <div class="faces" aria-label="Some of his faces">
       <img src="media/faces/happy.png" width="429" height="325" loading="lazy" alt="J-SLIME, happy">
       <img src="media/faces/love.png" width="429" height="325" loading="lazy" alt="J-SLIME, in love">
