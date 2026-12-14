@@ -1,0 +1,27 @@
+# J-SLIME
+
+> A free desktop pet for Mac by Jens Madsen: a tiny black soft-body slime who lives on top of the macOS Dock, squishes like real goo, naps, can be grabbed and thrown, and dances to whatever music the Mac plays.
+
+- Page: https://smvueno.github.io/j-slime/
+- Code: https://github.com/smvueno/j-slime
+- Download: https://github.com/smvueno/j-slime/releases/latest/download/Slime.zip (the app inside is Slime.app)
+- Needs: a Mac with Apple silicon (M1 or newer) and macOS 15 or newer.
+- Privacy: no network code. He listens to system audio only to find the beat; nothing is recorded, saved or sent.
+
+## How to get it
+
+1. Download Slime.zip and unzip it.
+2. In Terminal run `xattr -dr com.apple.quarantine /Applications/Slime.app` (the app is not notarized, so macOS would call it damaged).
+3. Open Slime.app and allow Accessibility so he can find the Dock. Allow System Audio Recording if you want him to dance.
+
+To quit, right-click him and choose Quit. To remove him, drag Slime.app to the Trash.
+
+## Licence
+
+MIT + Commons Clause, Copyright (c) 2026 Jens Madsen. Free to use at home or at work, change and share with credit. Selling it, or charging for hosting, installing or support, needs a deal.
+
+## Contact
+
+Deals and licences: jens@harudigi.com
+Tips: https://ko-fi.com/G7Z52CBZU3
+More apps by Jens: https://smvueno.github.io/
