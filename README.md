@@ -7,7 +7,7 @@
 <p align="center">A tiny black slime pet that lives on top of the macOS Dock.</p>
 
 <p align="center">
-  <img src="docs/media/poke.gif" alt="Slime hopping out of the pointer's way on the Dock" width="480">
+  <img src="docs/media/hero.gif" alt="Slime dancing on top of the Dock, shimmying, then pumping a fist on the beat" width="560">
 </p>
 
 <p align="center">
@@ -16,6 +16,8 @@
 
 He is a small, soft, slightly curious blob who sits on your Dock and keeps you company while you work. He stays out of the way, and he is nice to have around.
 
+Put on some music and he dances to it. He hears whatever your Mac is playing, from a music app to a video in the browser, and picks his moves bar by bar: a sway for a quiet intro, hops and fist pumps when the beat drops. The sound never leaves your Mac.
+
 ## What he does
 
 - Sits on top of the Dock and looks around.
@@ -23,7 +25,7 @@ He is a small, soft, slightly curious blob who sits on your Dock and keeps you c
 - Can be grabbed, stretched and thrown.
 - Hops back up onto the Dock when he falls off.
 - Naps when he is left alone for a while.
-- Dances when the speakers have a beat.
+- Dances to whatever music your Mac plays, changing moves with the song.
 - Never blocks clicks, except on his own body. Over the Dock, clicks go to the Dock.
 
 ## A day with him
@@ -36,6 +38,10 @@ He is a small, soft, slightly curious blob who sits on your Dock and keeps you c
   <tr>
     <td align="center"><img src="docs/media/throw.gif" alt="Slime thrown off the Dock, then hopping back" width="360"><br>Thrown, dizzy, hops back home</td>
     <td align="center"><img src="docs/media/happy.gif" alt="Slime smiling while the pointer pets him" width="360"><br>Smiles when you pet him</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/media/dance.gif" alt="Slime hopping on the beat, then jumping with a fist up" width="360"><br>Dances when music plays</td>
+    <td align="center"><img src="docs/media/poke.gif" alt="Slime hopping out of the pointer's way on the Dock" width="360"><br>Hops out of the pointer's way</td>
   </tr>
 </table>
 

@@ -767,16 +767,18 @@ private final class Compositor {
     let renderer: SlimeRenderer
     let desk: Desk
     let view: Box
-    let outWidth = 640
-    let outHeight = 360
+    let outWidth: Int
+    let outHeight: Int
     let supersample = 2
     private let marks = MarkPainter()
     private let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(renderer: SlimeRenderer, desk: Desk, view: Box) {
+    init(renderer: SlimeRenderer, desk: Desk, view: Box, outWidth: Int = 640, outHeight: Int = 360) {
         self.renderer = renderer
         self.desk = desk
         self.view = view
+        self.outWidth = outWidth
+        self.outHeight = outHeight
     }
 
     func frame(_ shot: Shot) -> CGImage {
@@ -1670,6 +1672,17 @@ extension ReelStudio {
                           rig.sim.danceEnergy, meter.drive, meter.weight, meter.beat, meter.phase, meter.hearing ? 1 : 0)
         }
         try csv.write(to: work.appendingPathComponent("\(name)-frames.csv"), atomically: true, encoding: .utf8)
+
+        // `SLIME_SOCIAL_AT=21.5,30`: 1280x640 stills of the dance at those
+        // seconds, with room on the left, for link previews. Skips the film.
+        if let times = ProcessInfo.processInfo.environment["SLIME_SOCIAL_AT"] {
+            let still = Compositor(renderer: renderer, desk: desk, view: Box(500 - 200, 0, 500 + 80, 140), outWidth: 1280, outHeight: 640)
+            for time in times.split(separator: ",").compactMap({ Double($0) }) {
+                let index = min(shots.count - 1, max(0, Int((time * fps).rounded()) - 1))
+                writeReelPNG(still.frame(shots[index]), to: work.appendingPathComponent(String(format: "social-%.2f.png", time)))
+            }
+            return
+        }
 
         var report = "dance-mix: the director dancing a synthesized song.\n\nSync per section (heard phase at each kick while dancing, ms; + is early):\n"
         for (index, section) in track.sections.enumerated() {
