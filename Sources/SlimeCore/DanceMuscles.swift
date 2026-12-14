@@ -102,8 +102,8 @@ struct MuscleScore: Equatable, Sendable {
     static func hop(period: Double, strength: Double) -> MuscleScore {
         let p = max(period, 0.05)
         let size = min(1.2, max(0, strength))
-        let big = hopBig * (0.55 + 0.45 * size)
-        let small = hopSmall * (0.55 + 0.45 * size)
+        let big = hopBig * (0.7 + 0.3 * size)
+        let small = hopSmall * (0.7 + 0.3 * size)
         var cues: [MuscleCue] = []
         for (land, height) in [(2.0, big), (1.0, small)] {
             let flight = MuscleDriver.flight(height: height, radius: 1, gravity: 1) * flightScale
@@ -111,6 +111,11 @@ struct MuscleScore: Equatable, Sendable {
             let crouch = hopCrouchTime / p
             cues.append(MuscleCue(beat: takeoff - crouch, muscle: .press(depth: hopCrouch, hold: crouch)))
             cues.append(MuscleCue(beat: takeoff, muscle: .hop(height: height, sideways: 0)))
+            // Round again in the air, not a flying pancake.
+            cues.append(MuscleCue(beat: takeoff + 0.02 / p, muscle: .puff(amount: hopAirPuff, hold: 0.5 * flight / p, lift: 0)))
+            // He lands into a squash and springs back up out of it.
+            cues.append(MuscleCue(beat: land.truncatingRemainder(dividingBy: 2) + hopLandDelay / p,
+                                  muscle: .puff(amount: hopLandPuff, hold: hopLandHold / p, lift: 0)))
         }
         return MuscleScore(name: "hop", loopBeats: 2, cues: cues)
     }
@@ -118,8 +123,12 @@ struct MuscleScore: Equatable, Sendable {
     /// Flight time of a hop `height` radii high, for a radius 26 slime at
     /// the built-in weight, in seconds per unit of `flight(radius: 1, gravity: 1)`.
     static let flightScale = (26.0 / 2500.0).squareRoot()
-    static let hopBig = 0.8
-    static let hopSmall = 0.35
+    static let hopBig = 1.2
+    static let hopSmall = 0.55
+    static let hopAirPuff = 0.2
+    static let hopLandDelay = 0.04
+    static let hopLandPuff = 0.25
+    static let hopLandHold = 0.07
     static let hopCrouch = 0.28
     static let hopCrouchTime = 0.1
 
@@ -286,6 +295,10 @@ struct MuscleDriver: Sendable {
             case let .hop(height, sideways):
                 let up = Self.hopSpeed(height: height, radius: radius, gravity: gravity)
                 push = push + Vec2(sideways * radius, up)
+                // He springs out of the crouch: its weight lets go at once,
+                // or the easing press would pull the push back down.
+                holds.removeAll { $0.kind == .press }
+                squash = min(squash, 0)
             case let .lean(amount, hold, sway):
                 holds.append(Hold(kind: .lean, amount: amount * size, start: due, end: due + hold * period))
                 push = push + Vec2(sway * size * radius, 0)

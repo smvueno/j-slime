@@ -1,0 +1,8 @@
+name: dance-hop
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: hop
+beats: 2
+hit: 0

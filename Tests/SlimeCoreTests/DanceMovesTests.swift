@@ -20,6 +20,31 @@ final class DanceMovesTests: XCTestCase {
         try strongerIsBigger(card) { frames in spread(frames.map { leanRight($0.positions) }) }
     }
 
+    // MARK: - Hop
+
+    func testHopLeavesTheBarTwiceALoopAndLandsOnItsSeat() throws {
+        let card = try playsLikeADance("hop", beats: 2, leavesTheBar: true)
+        for take in card.takes {
+            let belly = take.restingBelly
+            let lift = take.frames.map { ($0.positions.map(\.y).min() ?? 0) - belly }
+            // Two flights a loop: off the seat, back down, off again.
+            var flights = 0
+            var flying = false
+            for value in lift + [lift[0]] {
+                if !flying, value > 3 { flights += 1; flying = true }
+                if flying, value < 0.5 { flying = false }
+            }
+            XCTAssertEqual(flights, 2, "\(take.name) should hop big and small")
+            XCTAssertGreaterThan(lift.max() ?? 0, 10, "\(take.name) hops too low")
+            // Frame 0 is the kick: he is down on his seat.
+            XCTAssertLessThan(lift[0], 1, "\(take.name) is not on the seat at the kick")
+        }
+        try strongerIsBigger(card) { frames in
+            let belly = frames[0].positions.map(\.y).min() ?? 0
+            return frames.map { ($0.positions.map(\.y).min() ?? 0) - belly }.max() ?? 0
+        }
+    }
+
     // MARK: - Helpers
 
     /// Checks every shipped take of `move` and plays it on the seat.
