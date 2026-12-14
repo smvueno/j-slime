@@ -68,7 +68,7 @@ final class DanceRecordingTests: XCTestCase {
         let card = try XCTUnwrap(library.cards.first { $0.name == "dance-bounce" })
         XCTAssertEqual(card.situation, .dancing)
         XCTAssertEqual(card.move, "bounce")
-        XCTAssertEqual(card.weight, 0)
+        XCTAssertGreaterThan(card.weight, 0, "the approved bounce ships switched on")
         XCTAssertNil(card.action, "the idle studio records every card with an action")
         XCTAssertEqual(card.takes.count, 6)
         let idle = library.cards.filter { $0.kind == .clip && $0.action != nil }
