@@ -1,0 +1,8 @@
+name: dance-shimmy
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: shimmy
+beats: 1
+hit: 0

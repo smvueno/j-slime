@@ -45,6 +45,26 @@ final class DanceMovesTests: XCTestCase {
         }
     }
 
+    // MARK: - Shimmy
+
+    func testShimmyShakesFourTimesABeat() throws {
+        let card = try playsLikeADance("shimmy", beats: 1, leavesTheBar: false)
+        for take in card.takes {
+            let lean = take.frames.map { leanRight($0.positions) }
+            // Tips one way and the other, at least three swaps a beat (a sway swaps once).
+            var swaps = 0
+            var sign = 0
+            for value in lean where abs(value) > 1 {
+                let now = value > 0 ? 1 : -1
+                if sign != 0, now != sign { swaps += 1 }
+                sign = now
+            }
+            XCTAssertGreaterThanOrEqual(swaps, 3, "\(take.name) does not shake: \(swaps) swaps")
+            XCTAssertGreaterThan(spread(lean), 4, "\(take.name) barely shakes")
+        }
+        try strongerIsBigger(card) { frames in spread(frames.map { self.leanRight($0.positions) }) }
+    }
+
     // MARK: - Helpers
 
     /// Checks every shipped take of `move` and plays it on the seat.

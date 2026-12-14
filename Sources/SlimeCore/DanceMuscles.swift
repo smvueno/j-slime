@@ -132,25 +132,29 @@ struct MuscleScore: Equatable, Sendable {
     static let hopCrouch = 0.28
     static let hopCrouchTime = 0.1
 
-    /// Loops every beat. His right side kicks out on the kick and his left
-    /// on the "and", with a small dip on the kick, so his sides jiggle while
-    /// his top stays put.
+    /// Loops every beat. A quick shake: four times a beat his top tips to
+    /// one side and back, each tip with a side push and his waist kicked
+    /// the same way (that side's skin out, the other side's in), and a small
+    /// dip on the kick. Four small fast tips against the sway's one slow big
+    /// one, so it reads as a jiggle, not a lean.
     static func shimmy(period: Double) -> MuscleScore {
         let p = max(period, 0.05)
         let dip = shimmyDipPress / p
+        let shakes = 4
         var cues = [MuscleCue(beat: 1 - dip, muscle: .press(depth: shimmyDip, hold: dip))]
-        for (beat, side) in [(0.0, 1.0), (0.5, -1.0)] {
-            for k in 0 ..< shimmyKicks {
-                let at = beat + Double(k) * shimmyKickGap / p
-                cues.append(MuscleCue(beat: at, muscle: .shimmy(side: side, speed: shimmySpeed)))
-            }
+        for k in 0 ..< shakes {
+            let side: Double = k.isMultiple(of: 2) ? 1 : -1
+            let at = Double(k) / Double(shakes)
+            cues.append(MuscleCue(beat: at, muscle: .lean(amount: side * shimmyLean, hold: 1 / Double(shakes), sway: side * shimmyPush)))
+            cues.append(MuscleCue(beat: at, muscle: .shimmy(side: side, speed: shimmySpeed)))
+            cues.append(MuscleCue(beat: at, muscle: .shimmy(side: -side, speed: -shimmySpeed)))
         }
         return MuscleScore(name: "shimmy", loopBeats: 1, cues: cues)
     }
 
-    static let shimmySpeed = 1.6
-    static let shimmyKicks = 3
-    static let shimmyKickGap = 0.012
+    static let shimmyLean = 0.3
+    static let shimmyPush = 0.5
+    static let shimmySpeed = 3.0
     static let shimmyDip = 0.12
     static let shimmyDipPress = 0.06
 
