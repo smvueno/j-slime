@@ -1,0 +1,8 @@
+name: dance-pump-jump
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: pump-jump
+beats: 8
+hit: 0

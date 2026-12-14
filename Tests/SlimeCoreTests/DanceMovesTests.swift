@@ -164,6 +164,48 @@ final class DanceMovesTests: XCTestCase {
         }
     }
 
+    /// The jump pump: a hop on every kick, the fist highest at the top and
+    /// mostly in on landing, one hand a bar.
+    func testPumpJumpShootsTheFistUpWithEachHop() throws {
+        let card = try playsLikeADance("pump-jump", beats: 8, leavesTheBar: true)
+        for take in card.takes {
+            let strong = take.name.hasSuffix("strong")
+            let n = take.frames.count
+            let belly = take.restingBelly
+            let lift = take.frames.map { ($0.positions.map(\.y).min() ?? 0) - belly }
+            XCTAssertEqual(flights(lift), 8, "\(take.name) should hop on every beat")
+            for beat in 0 ..< 8 {
+                let side: Double = beat < 4 ? 1 : -1
+                // Lands on the kick.
+                landsOnTheKick(lift, beat: beat, label: take.name)
+                let air = frames(take, from: Double(beat) - 0.6, to: Double(beat) - 0.02)
+                let top = air.max { lift[$0] < lift[$1] } ?? 0
+                XCTAssertGreaterThan(lift[top], 8, "\(take.name) beat \(beat): hops too low")
+                XCTAssertLessThan(lift[top], 20, "\(take.name) beat \(beat): hops too high")
+                // The fist is near its fullest at the top of the hop.
+                let out = air.map { fist(take.frames[$0].positions, side: side).reach }
+                let peak = out.max() ?? 0
+                XCTAssertGreaterThan(fist(take.frames[top].positions, side: side).reach, 0.8 * peak,
+                                     "\(take.name) beat \(beat): the fist is not up at the top")
+                // Highest jump-side fist checks only for a clean side (no old fist).
+                checkFist(take.frames[top].positions, side: side, strong: strong, label: "\(take.name) beat \(beat)")
+                // Mostly in on landing, but a little still shows (except at the hand change).
+                let landing = fist(take.frames[frameIndex(Double(beat) + 0.05, n: n)].positions, side: side).reach
+                XCTAssertLessThan(landing, 0.6 * peak, "\(take.name) beat \(beat): the fist stays out on landing")
+                if beat % 4 != 3 {
+                    XCTAssertGreaterThan(landing, 1, "\(take.name) beat \(beat): the fist is all gone on landing")
+                }
+            }
+            // Never a pancake.
+            let sit = try idleSitHeight()
+            XCTAssertGreaterThan(take.frames.map { bodyHeight($0.positions) }.min() ?? 0, 0.8 * sit, "\(take.name) pancakes")
+            seatedHeightAtHandChange(take, sit: sit)
+        }
+        try strongerIsBigger(card) { frames in
+            frames.map { max(self.fist($0.positions, side: 1).reach, self.fist($0.positions, side: -1).reach) }.max() ?? 0
+        }
+    }
+
     /// The landing he changes hands on: once he is down on his seat, he
     /// sits about as tall as his idle sit.
     private func seatedHeightAtHandChange(_ take: ClipTake, sit: Double) {

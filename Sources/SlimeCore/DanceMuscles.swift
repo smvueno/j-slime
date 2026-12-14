@@ -256,6 +256,63 @@ struct MuscleScore: Equatable, Sendable {
     static let pumpPunchLead = 0.155
     static let pumpPunchHold = 0.17
 
+    /// One real hop a beat that lands on every kick, from a crouch, on the
+    /// same seat. Shared by the jump pumps. The height is the same soft
+    /// and strong, so both takes leave and land together.
+    private static func jumps(period p: Double, loop: Double) -> (cues: [MuscleCue], flight: Double) {
+        // His belly leaves the seat a moment after the push and is back on
+        // it a moment before a ball of that height would land.
+        let flight = MuscleDriver.flight(height: jumpHeight, radius: 1, gravity: 1) * flightScale * jumpAirShare
+        var cues: [MuscleCue] = []
+        for beat in 0 ..< Int(loop) {
+            let land = Double(beat)
+            let takeoff = wrap(land - flight / p, loop)
+            let crouch = jumpCrouchTime / p
+            cues.append(MuscleCue(beat: wrap(takeoff - crouch, loop), muscle: .press(depth: jumpCrouch, hold: crouch)))
+            cues.append(MuscleCue(beat: takeoff, muscle: .hop(height: jumpHeight, sideways: 0)))
+            cues.append(MuscleCue(beat: takeoff, muscle: .puff(amount: jumpAirPuff, hold: jumpAirHold * flight / p, lift: 0)))
+            cues.append(MuscleCue(beat: wrap(land + hopLandDelay / p, loop), muscle: .puff(amount: jumpLandPuff, hold: hopLandHold / p, lift: 0)))
+        }
+        return (cues, flight)
+    }
+
+    static let jumpHeight = 1.1
+    static let jumpCrouch = 0.12
+    static let jumpAirShare = 0.9
+    static let jumpCrouchTime = 0.08
+    static let jumpAirPuff = 0.0
+    /// Share of the flight he stretches up for, from the push: tall rising, round at the top.
+    static let jumpAirHold = 0.35
+    static let jumpLandPuff = 0.1
+
+    /// The jump pump, over two bars: a hop on every beat, landing on the
+    /// kick. The fist shoots up as he takes off, is highest at the top and
+    /// pulls most of the way in as he lands, a little of it still showing.
+    /// One hand a bar, then the other.
+    static func pumpJump(period: Double, strength: Double) -> MuscleScore {
+        let p = max(period, 0.05)
+        let (cues, flight) = jumps(period: p, loop: 8)
+        var fists: [FistCue] = []
+        for beat in 0 ..< 8 {
+            let land = Double(beat)
+            let side: Double = beat < 4 ? 1 : -1
+            let takeoff = land - flight / p
+            let up = takeoff - jumpFistLead / p
+            let down = land - jumpFistDrop / p
+            fists.append(FistCue(beat: wrap(up, 8), side: side, amount: 1, hold: down - up))
+            // A little still shows through the landing, except before he changes hands.
+            let rest = beat % 4 == 3 ? jumpLastRest / p : jumpRest / p
+            fists.append(FistCue(beat: wrap(down, 8), side: side, amount: jumpRestAmount, hold: jumpFistDrop / p + rest))
+        }
+        return MuscleScore(name: "pump-jump", loopBeats: 8, cues: cues, fists: fists)
+    }
+
+    static let jumpFistLead = 0.1
+    static let jumpFistDrop = 0.07
+    static let jumpRestAmount = 0.3
+    static let jumpRest = 0.2
+    static let jumpLastRest = 0.0
+
     static let bounceDepth = 0.45
     static let bouncePress = 0.14
     static let bounceLead = 0.01

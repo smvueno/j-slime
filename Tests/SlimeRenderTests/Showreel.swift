@@ -44,7 +44,7 @@ final class ShowreelTests: XCTestCase {
         if wanted("happy") { try studio.pet() }
         // `SLIME_SHOWREEL_ONLY=dance-bounce` films a recorded move to a drum
         // track, into `build/showreel/` only. One scene per move.
-        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump"] where wanted("dance-\(move)", readme: false) {
+        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump", "pump-jump"] where wanted("dance-\(move)", readme: false) {
             try studio.danceFilm(move: move)
         }
     }
@@ -1213,17 +1213,26 @@ private enum DanceSignature {
     /// either side, from the middle of his belly.
     case fistReach
 
-    /// True when the moment is a rising crossing of the middle, not a peak.
-    var crosses: Bool { self == .leanRight }
+    /// The jump pumps: his belly coming down onto the seat, on every kick.
+    /// The value is his lowest point, upside down, so a landing is a rising
+    /// crossing near the top of its range.
+    case landing
+
+    /// True when the moment is a rising crossing, not a peak.
+    var crosses: Bool { self == .leanRight || self == .landing }
+
+    /// Where between the lowest and highest value the crossing is taken.
+    var crossLevel: Double { self == .landing ? 0.85 : 0.5 }
 
     /// How many alike moments one take holds.
-    var repeatsInTake: Int { self == .fistReach ? 8 : 1 }
+    var repeatsInTake: Int { self == .fistReach || self == .landing ? 8 : 1 }
 
     init(move: String) {
         switch move {
         case "hop", "pop": self = .highest
         case "sway", "shimmy": self = .leanRight
         case "pump": self = .fistReach
+        case "pump-jump": self = .landing
         default: self = .flattest
         }
     }
@@ -1253,6 +1262,8 @@ private enum DanceSignature {
         case .fistReach:
             let half = 0.5.squareRoot()
             return points.map { (abs($0.x - c.x) + $0.y - lo.y) * half }.max() ?? 0
+        case .landing:
+            return -lo.y
         }
     }
 }
@@ -1331,7 +1342,8 @@ extension ReelStudio {
             guard let take = card.takes.first(where: { $0.name == "take-\(band)-\(strong ? "strong" : "soft")" }) else { return 0 }
             let values = take.frames.map { signature.value($0.positions) }
             if signature.crosses {
-                let mid = ((values.max() ?? 0) + (values.min() ?? 0)) / 2
+                let lowest = values.min() ?? 0
+                let mid = lowest + ((values.max() ?? 0) - lowest) * signature.crossLevel
                 // The rising crossing that follows the take's biggest swing.
                 let n = values.count
                 var best = 0.0
@@ -1343,7 +1355,7 @@ extension ReelStudio {
                     steepest = b - a
                     best = Double(i) + a / (a - b)
                 }
-                return best / Double(n) * takeBeats
+                return (best / Double(n) * takeBeats * Double(signature.repeatsInTake)).truncatingRemainder(dividingBy: takeBeats)
             }
             let best = values.indices.max { values[$0] < values[$1] } ?? 0
             let beat = Double(best) / Double(take.frames.count) * takeBeats * Double(signature.repeatsInTake)
@@ -1367,7 +1379,8 @@ extension ReelStudio {
                 guard lo < hi, dancing[lo ... hi].allSatisfy({ $0 }) else { return nil }
                 if signature.crosses {
                     let window = signal[lo ... hi]
-                    let mid = ((window.max() ?? 0) + (window.min() ?? 0)) / 2
+                    let bottom = window.min() ?? 0
+                    let mid = bottom + ((window.max() ?? 0) - bottom) * signature.crossLevel
                     var found: (at: Double, value: Double)?
                     for k in lo ..< hi {
                         let a = signal[k] - mid
