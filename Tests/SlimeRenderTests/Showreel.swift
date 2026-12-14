@@ -1204,16 +1204,18 @@ private enum DanceSignature {
     case flattest
     /// Highest centroid: the top of a hop or a pop.
     case highest
-    /// Tipped furthest to his right: the sway.
+    /// His top swinging through upright toward his right: the sway and
+    /// the shimmy. A lean is held, so its peak is a plateau; the moment it
+    /// swings through the middle is sharp.
     case leanRight
-    /// His right side bulging furthest past his left: the shimmy.
-    case bulgeRight
+
+    /// True when the moment is a rising crossing of the middle, not a peak.
+    var crosses: Bool { self == .leanRight }
 
     init(move: String) {
         switch move {
         case "hop", "pop": self = .highest
-        case "sway": self = .leanRight
-        case "shimmy": self = .bulgeRight
+        case "sway", "shimmy": self = .leanRight
         default: self = .flattest
         }
     }
@@ -1240,8 +1242,6 @@ private enum DanceSignature {
             let bottom = points.filter { $0.y < lo.y + (mid - lo.y) * 0.6 }
             func meanX(_ ps: [Vec2]) -> Double { ps.isEmpty ? c.x : ps.reduce(0.0) { $0 + $1.x } / Double(ps.count) }
             return meanX(top) - meanX(bottom)
-        case .bulgeRight:
-            return (hi.x - c.x) - (c.x - lo.x)
         }
     }
 }
@@ -1312,30 +1312,58 @@ extension ReelStudio {
         // Frame k shows the moment (k + 1) / fps.
         func frameTime(_ index: Double) -> Double { (index + 1) / fps }
 
-        // Where the signature peaks in each band's strong take, in beats after the hit.
-        func expectedBeat(for bpm: Double) -> Double {
+        // Where the signature peaks in the band's take shown (soft or strong), in beats after the hit.
+        func expectedBeat(for bpm: Double, strong: Bool) -> Double {
             let band = ["b42": 0.42, "b56": 0.56, "b78": 0.78].min { abs(log(60 / bpm / $0.value)) < abs(log(60 / bpm / $1.value)) }!.key
-            guard let take = card.takes.first(where: { $0.name == "take-\(band)-strong" }) else { return 0 }
+            guard let take = card.takes.first(where: { $0.name == "take-\(band)-\(strong ? "strong" : "soft")" }) else { return 0 }
             let values = take.frames.map { signature.value($0.positions) }
+            if signature.crosses {
+                let mid = ((values.max() ?? 0) + (values.min() ?? 0)) / 2
+                // The rising crossing that follows the take's biggest swing.
+                let n = values.count
+                var best = 0.0
+                var steepest = -Double.infinity
+                for i in 0 ..< n {
+                    let a = values[i] - mid
+                    let b = values[(i + 1) % n] - mid
+                    guard a < 0, b >= 0, b - a > steepest else { continue }
+                    steepest = b - a
+                    best = Double(i) + a / (a - b)
+                }
+                return best / Double(n) * takeBeats
+            }
             let best = values.indices.max { values[$0] < values[$1] } ?? 0
             return Double(best) / Double(take.frames.count) * takeBeats
         }
 
         // Sync: each loop's peak against where the take puts it after the kick.
-        var report = "\(name): the \(signature) peak of each loop against the kick it belongs to.\n"
+        var report = "\(name): the \(signature) moment of each loop against where the take shown puts it after its kick.\n"
         report += "tempo  part    loops  mean(ms)  mean|.|(ms)  worst(ms)\n"
         var kickLog = "\nEvery loop (kick time s, tempo, bar, peak minus where the take puts it):\n"
         var sectionLines: [String] = []
         for (index, section) in track.sections.enumerated() {
-            let expect = expectedBeat(for: section.bpm) * section.beat
+            var expect = expectedBeat(for: section.bpm, strong: true) * section.beat
             let kicks = track.kicks.filter { $0.section == index }
-            // A two-beat move peaks after every other kick. Use the kicks whose peaks are clearer.
+            // The moment of one loop, searched around where the take puts it after this kick.
             func peak(_ kick: DrumTrack.Kick) -> (at: Double, value: Double)? {
                 let centre = kick.time + expect
                 let half = 0.3 * section.beat * Double(loopKicks)
                 let lo = max(0, Int(((centre - half) * fps).rounded()) - 1)
                 let hi = min(signal.count - 1, Int(((centre + half) * fps).rounded()) - 1)
                 guard lo < hi, dancing[lo ... hi].allSatisfy({ $0 }) else { return nil }
+                if signature.crosses {
+                    let window = signal[lo ... hi]
+                    let mid = ((window.max() ?? 0) + (window.min() ?? 0)) / 2
+                    var found: (at: Double, value: Double)?
+                    for k in lo ..< hi {
+                        let a = signal[k] - mid
+                        let b = signal[k + 1] - mid
+                        guard a < 0, b >= 0 else { continue }
+                        let at = frameTime(Double(k) + a / (a - b))
+                        if found == nil || abs(at - centre) < abs(found!.at - centre) { found = (at, b - a) }
+                    }
+                    return found
+                }
                 var best = lo
                 for k in lo ... hi where signal[k] > signal[best] { best = k }
                 var at = Double(best)
@@ -1346,21 +1374,23 @@ extension ReelStudio {
                 }
                 return (frameTime(at), signal[best])
             }
-            var parity = 0
-            if loopKicks > 1 {
-                var scores = [Double](repeating: 0, count: loopKicks)
-                for (k, kick) in kicks.enumerated() where kick.bar >= 2 {
-                    scores[k % loopKicks] += peak(kick)?.value ?? 0
-                }
-                parity = scores.indices.max { scores[$0] < scores[$1] } ?? 0
-            }
             for (label, strongHalf) in [("strong", true), ("soft", false)] {
+                expect = expectedBeat(for: section.bpm, strong: strongHalf) * section.beat
+                // A two-beat move peaks after every other kick: the kicks of this part whose peaks are clearer.
+                var parity = 0
+                if loopKicks > 1 {
+                    var scores = [Double](repeating: 0, count: loopKicks)
+                    for (k, kick) in kicks.enumerated() where (kick.bar < barsPerHalf) == strongHalf {
+                        scores[k % loopKicks] += peak(kick)?.value ?? 0
+                    }
+                    parity = scores.indices.max { scores[$0] < scores[$1] } ?? 0
+                }
                 var offsets: [Double] = []
                 for (k, kick) in kicks.enumerated() where k % loopKicks == parity {
                     let barInHalf = strongHalf ? kick.bar : kick.bar - barsPerHalf
                     guard (kick.bar < barsPerHalf) == strongHalf else { continue }
                     guard let found = peak(kick) else {
-                        kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing\n", kick.time, section.bpm, kick.bar + 1)
+                        kickLog += String(format: "%7.3f  %3.0f BPM  bar %d  not dancing, or no moment found\n", kick.time, section.bpm, kick.bar + 1)
                         continue
                     }
                     let offset = (found.at - (kick.time + expect)) * 1000
