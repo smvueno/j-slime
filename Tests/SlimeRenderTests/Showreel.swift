@@ -47,6 +47,8 @@ final class ShowreelTests: XCTestCase {
         for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump", "pump-jump", "pump-hold"] where wanted("dance-\(move)", readme: false) {
             try studio.danceFilm(move: move)
         }
+        // `SLIME_SHOWREEL_ONLY=dance-mix`: the director dancing a song with shape.
+        if wanted("dance-mix", readme: false) { try studio.danceMix() }
     }
 }
 
@@ -1133,6 +1135,85 @@ private struct DrumTrack {
         samples = mix.map { max(-0.98, min(0.98, $0)) }
     }
 
+    /// One part of a song with shape. Gains ramp across the part.
+    struct MixPart {
+        var name: String
+        var bpm: Double
+        var bars: Int
+        var kick: (Double, Double)
+        var hat: Double
+        /// Snare on two and four, or a rolling snare that speeds up.
+        var snare: Double = 0
+        var roll: (Double, Double)? = nil
+        var bass: Double = 0
+    }
+
+    var partNames: [String] = []
+
+    init(lead: Double, mix: [MixPart], tail: Double) {
+        var time = lead
+        var events: [(time: Double, kind: Int, gain: Float)] = []
+        for part in mix {
+            let beat = 60 / part.bpm
+            let count = part.bars * 4
+            let section = Section(bpm: part.bpm, bars: part.bars, start: time, end: time + Double(count) * beat)
+            for index in 0 ..< count {
+                let at = time + Double(index) * beat
+                let ramp = Double(index) / Double(max(count - 1, 1))
+                kicks.append(Kick(time: at, section: sections.count, bar: index / 4, onBar: index % 4 == 0))
+                let kick = part.kick.0 + (part.kick.1 - part.kick.0) * ramp
+                events.append((at, 0, Float(kick * (index % 4 == 0 ? 1.1 : 1))))
+                events.append((at + 0.5 * beat, 1, Float(part.hat)))
+                if part.snare > 0, index % 2 == 1 { events.append((at, 2, Float(part.snare))) }
+                if part.bass > 0 { events.append((at, 3, Float(part.bass))) }
+                if let roll = part.roll {
+                    let gain = Float(roll.0 + (roll.1 - roll.0) * ramp)
+                    let hits = index >= count / 2 ? 4 : 2
+                    for k in 1 ..< hits { events.append((at + Double(k) * beat / Double(hits), 2, gain)) }
+                }
+            }
+            sections.append(section)
+            partNames.append(part.name)
+            time = section.end
+        }
+        let length = Int(((time + tail) * Self.rate).rounded())
+        var mixed = [Float](repeating: 0, count: length)
+        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func noise() -> Float {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(Double(seed >> 11) / Double(1 << 53)) * 2 - 1
+        }
+        var waves: [[Float]] = [[], [], [], []]
+        var angle = 0.0
+        for n in 0 ..< Int(0.38 * Self.rate) {
+            let t = Double(n) / Self.rate
+            angle += 2 * .pi * (48 + 112 * Darwin.exp(-t / 0.035)) / Self.rate
+            let body = Darwin.sin(angle) * Darwin.exp(-t / 0.16) * (1 - Darwin.exp(-t / 0.0015))
+            waves[0].append(Float(body + Darwin.exp(-t / 0.004) * 0.4 * Darwin.sin(2 * .pi * 1800 * t)))
+        }
+        var previous: Float = 0
+        for n in 0 ..< Int(0.09 * Self.rate) {
+            let raw = noise()
+            waves[1].append((raw - previous) * Float(Darwin.exp(-Double(n) / Self.rate / 0.022)))
+            previous = raw
+        }
+        for n in 0 ..< Int(0.14 * Self.rate) {
+            let t = Double(n) / Self.rate
+            waves[2].append(Float((Double(noise()) * 0.7 + 0.5 * Darwin.sin(2 * .pi * 190 * t)) * Darwin.exp(-t / 0.05)))
+        }
+        for n in 0 ..< Int(0.4 * Self.rate) {
+            let t = Double(n) / Self.rate
+            waves[3].append(Float(Darwin.sin(2 * .pi * 55 * t) * Darwin.exp(-t / 0.25) * (1 - Darwin.exp(-t / 0.01))))
+        }
+        for event in events {
+            let first = Int((event.time * Self.rate).rounded())
+            for (offset, value) in waves[event.kind].enumerated() where first + offset < length {
+                mixed[first + offset] += value * event.gain
+            }
+        }
+        samples = mixed.map { max(-0.98, min(0.98, $0)) }
+    }
+
     func writeWAV(to url: URL) throws {
         var data = Data()
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
@@ -1531,6 +1612,129 @@ extension ReelStudio {
         writeReelPNG(contactSheet(sheetCells.keys.sorted().compactMap { sheetCells[$0] }), to: work.appendingPathComponent("\(name)-sheet.png"))
         let size = (try? FileManager.default.attributesOfItem(atPath: gif.path)[.size] as? Int) ?? 0
         fputs(String(format: "%@: %d GIF frames, %.0f KB; movie %@\n", name, gifCount, Double(size) / 1024, movie.lastPathComponent), stderr)
+    }
+
+    /// The director dancing a song with shape: a quiet intro, a groove, a
+    /// build, a loud drop, a groove at another tempo, then silence.
+    func danceMix() throws {
+        let name = "dance-mix"
+        let fps = 60.0
+        let track = DrumTrack(lead: 1.0, mix: [
+            .init(name: "intro", bpm: 112, bars: 6, kick: (0.2, 0.24), hat: 0.06),
+            .init(name: "groove", bpm: 112, bars: 8, kick: (0.6, 0.6), hat: 0.14, snare: 0.22),
+            .init(name: "build", bpm: 112, bars: 4, kick: (0.45, 0.75), hat: 0.16, roll: (0.06, 0.25)),
+            .init(name: "drop", bpm: 112, bars: 8, kick: (0.95, 0.95), hat: 0.2, snare: 0.32, bass: 0.35),
+            .init(name: "groove 140", bpm: 140, bars: 6, kick: (0.6, 0.6), hat: 0.14, snare: 0.22),
+        ], tail: 3.0)
+        let wav = work.appendingPathComponent("\(name).wav")
+        try track.writeWAV(to: wav)
+        let rig = Rig(desk: desk, clips: clips, seed: 5)
+        rig.recording = false
+        rig.wait(2)
+        var meter = BeatMeter()
+        var tap = TapFeed()
+        var shots: [Shot] = []
+        var moves: [String?] = []
+        var energies: [Double] = []
+        var heights: [Double] = []
+        var phaseErrors: [[Double]] = Array(repeating: [], count: track.sections.count)
+        var csv = "time,move,energy,drive,weight,beat,phase,hearing\n"
+        let total = Int((Double(track.samples.count) / DrumTrack.rate * fps).rounded(.down))
+        var nextKick = 0
+        for frame in 0 ..< total {
+            let now = Double(frame + 1) / fps
+            tap.feed(track, until: now, into: &meter)
+            rig.sim.hear(
+                hearing: meter.hearing, beat: meter.beat, drive: meter.drive, phase: meter.phase,
+                weight: meter.weight, sinceKick: meter.sinceKick
+            )
+            rig.sim.setPointer(nil)
+            rig.sim.advance(frameDt: 1 / fps)
+            let state = rig.sim.renderState
+            shots.append(Shot(state: state, cursor: nil, pressed: false, activity: rig.sim.mind.activity))
+            moves.append(rig.sim.danceMoveName)
+            energies.append(rig.sim.danceEnergy)
+            let ys = state.outline.map(\.y)
+            heights.append((ys.max() ?? 0) - (ys.min() ?? 0))
+            // Sync: the heard phase at each kick (0 is on the kick), while dancing.
+            while nextKick < track.kicks.count, track.kicks[nextKick].time <= now {
+                let kick = track.kicks[nextKick]
+                if rig.sim.isDancingFromClips, meter.hearing {
+                    var error = meter.phase * meter.beat - (now - kick.time)
+                    if error > meter.beat / 2 { error -= meter.beat }
+                    phaseErrors[kick.section].append(error * 1000)
+                }
+                nextKick += 1
+            }
+            csv += String(format: "%.3f,%@,%.3f,%.3f,%.3f,%.3f,%.3f,%d\n", now, rig.sim.danceMoveName ?? "-",
+                          rig.sim.danceEnergy, meter.drive, meter.weight, meter.beat, meter.phase, meter.hearing ? 1 : 0)
+        }
+        try csv.write(to: work.appendingPathComponent("\(name)-frames.csv"), atomically: true, encoding: .utf8)
+
+        var report = "dance-mix: the director dancing a synthesized song.\n\nSync per section (heard phase at each kick while dancing, ms; + is early):\n"
+        for (index, section) in track.sections.enumerated() {
+            let errors = phaseErrors[index]
+            let mean = errors.isEmpty ? 0 : errors.reduce(0, +) / Double(errors.count)
+            let meanAbs = errors.isEmpty ? 0 : errors.map(abs).reduce(0, +) / Double(errors.count)
+            let used = moves.enumerated().filter { i, _ in
+                let t = Double(i + 1) / fps
+                return t >= section.start && t < section.end
+            }.compactMap(\.element)
+            var counts: [String: Int] = [:]
+            for m in used { counts[m, default: 0] += 1 }
+            let share = counts.sorted { $0.value > $1.value }.map { String(format: "%@ %.0f%%", $0.key, 100 * Double($0.value) / Double(max(used.count, 1))) }
+            report += String(format: "%-11@ %3.0f BPM  %2d kicks  mean %+6.1f  mean|.| %5.1f   moves: %@\n",
+                             track.partNames[index], section.bpm, errors.count, mean, meanAbs, share.joined(separator: ", "))
+        }
+        report += "\nMoves chosen (start time s, move, energy):\n"
+        var last: String?
+        for (i, m) in moves.enumerated() where m != last {
+            report += String(format: "%7.2f  %@  %.2f\n", Double(i + 1) / fps, m ?? "(not dancing)", energies[i])
+            last = m
+        }
+        report += "\nSwitches (beat, from, to, gap pt, fade ms, largest step on top of the move pt/frame):\n"
+        for change in rig.sim.danceSwitches {
+            report += String(format: "%7.1f  %@ -> %@  gap %.2f  fade %.0f  step %.2f\n", change.beat, change.from, change.to, change.gap, change.fade * 1000, change.step)
+        }
+        let largest = rig.sim.danceSwitches.map(\.step).max() ?? 0
+        let musicEnd = (track.kicks.last?.time ?? 0) + (track.sections.last?.beat ?? 0.5)
+        let endIndex = moves.lastIndex { $0 != nil } ?? 0
+        let stopped = Double(endIndex + 2) / fps - musicEnd
+        var after: [Double] = []
+        for k in (endIndex + 1) ..< min(heights.count, endIndex + 1 + Int(0.6 * fps)) { after.append(heights[k]) }
+        var settleStep = 0.0
+        for (a, b) in zip(after, after.dropFirst()) { settleStep = max(settleStep, abs(a - b)) }
+        report += String(format: "\nLargest switch step %.2f pt/frame (%d switches kept in the log).\nMusic ends %.2f s (where the next kick would be); he stops dancing %.2f s later. Largest height step in the 0.6 s after: %.2f pt/frame.\n",
+                         largest, rig.sim.danceSwitches.count, musicEnd, stopped, settleStep)
+        try report.write(to: work.appendingPathComponent("\(name)-sync.txt"), atomically: true, encoding: .utf8)
+        fputs(report, stderr)
+
+        let view = Box(500 - 128, -6, 500 + 128, 138)
+        let compositor = Compositor(renderer: renderer, desk: desk, view: view)
+        let movie = work.appendingPathComponent("\(name).mp4")
+        let encoder = try MovieEncoder(to: movie, audio: wav, width: compositor.outWidth, height: compositor.outHeight, fps: Int(fps))
+        // Sheet: one frame a bar, half a beat after its first kick.
+        var wanted: [Int: String] = [:]
+        for kick in track.kicks where kick.onBar {
+            let section = track.sections[kick.section]
+            let frame = Int(((kick.time + 0.5 * section.beat) * fps).rounded()) - 1
+            guard frame >= 0, frame < shots.count else { continue }
+            wanted[frame] = String(format: "%@ b%d  %@  e%.2f", track.partNames[kick.section], kick.bar + 1, moves[frame] ?? "-", energies[frame])
+        }
+        var cells: [CGImage] = []
+        for (index, shot) in shots.enumerated() {
+            let time = Double(index + 1) / fps
+            let section = track.sections.firstIndex { time >= $0.start && time < $0.end }
+            var label = moves[index] ?? "-"
+            if let section { label = String(format: "%@  %.0f BPM  %@  e%.2f", track.partNames[section], track.sections[section].bpm, label, energies[index]) }
+            var flash = 0.0
+            if let kick = track.kicks.last(where: { $0.time <= time }) { flash = max(0, 1 - (time - kick.time) / 0.12) }
+            let image = decorate(compositor.frame(shot), label: label, flash: flash)
+            try encoder.add(image)
+            if let caption = wanted[index] { cells.append(decorate(compositor.frame(shot), label: caption, flash: 0)) }
+        }
+        try encoder.finish()
+        writeReelPNG(contactSheet(cells), to: work.appendingPathComponent("\(name)-sheet.png"))
     }
 
     /// The tempo in the corner and a dot that lights on each drum kick.
