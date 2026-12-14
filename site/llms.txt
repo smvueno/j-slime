@@ -23,5 +23,5 @@ MIT + Commons Clause, Copyright (c) 2026 Jens Madsen. Free to use at home or at 
 ## Contact
 
 Deals and licences: jens@harudigi.com
-Tips: https://ko-fi.com/G7Z52CBZU3
+Tips: https://ko-fi.com/jensmadsen
 More apps by Jens: https://smvueno.github.io/

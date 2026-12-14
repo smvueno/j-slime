@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://ko-fi.com/G7Z52CBZU3"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+  <a href="https://ko-fi.com/jensmadsen"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
 </p>
 
 J-SLIME is a small, soft, slightly curious blob who sits on your Dock and keeps you company while you work. He stays out of the way, and he is nice to have around.
@@ -122,7 +122,7 @@ Hi, I'm Jens, a photographer and app maker. I make small apps that are fun to us
 If he does, you can buy me a coffee. It keeps him (and me) going!
 
 <p align="center">
-  <a href="https://ko-fi.com/G7Z52CBZU3"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
+  <a href="https://ko-fi.com/jensmadsen"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
 </p>
 <p align="center">Ko-fi takes cards and PayPal, and you need no account. <a href="https://paypal.me/smvueno">PayPal directly</a> works too.</p>
 
