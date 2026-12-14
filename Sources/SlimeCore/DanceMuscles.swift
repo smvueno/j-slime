@@ -27,6 +27,13 @@ enum Muscle: Equatable, Sendable {
     /// His top dips and comes back: an inward kick of the skin at the top
     /// (point 12), `speed` radii per second, with a short shallow press.
     case nod(speed: Double)
+    /// A fist pushed up and out from inside: for `hold` beats, a steady
+    /// outward push of `force` radii per second squared on a small patch of
+    /// skin about 50 degrees off vertical (`side` +1 his right, -1 his
+    /// left). The rest of his body is pushed back by the same amount, so
+    /// nothing is added: the patch peaks like a tent pole under a sheet and
+    /// the pressure pulls the other side in to pay for it.
+    case fist(side: Double, force: Double, hold: Double)
 }
 
 /// One muscle at one moment of a loop. `beat` 0 is the kick.
@@ -202,6 +209,41 @@ struct MuscleScore: Equatable, Sendable {
     static let nodPuff = 0.08
     static let nodPuffHold = 0.07
 
+    /// Loops every two bars (eight beats). One fist pump a bar, peaking on
+    /// the second kick of the bar, his right fist in the first bar and his
+    /// left in the second, like the old formula pump. A shallow dip on the
+    /// other kicks keeps him breathing to the beat between pumps.
+    static func pump(period: Double) -> MuscleScore {
+        let p = max(period, 0.05)
+        let rise = pumpRise / p
+        let lead = pumpLead / p
+        let dip = pumpDipPress / p
+        var cues: [MuscleCue] = []
+        for (peak, side) in [(1.0, 1.0), (5.0, -1.0)] {
+            cues.append(MuscleCue(beat: peak - rise - lead, muscle: .fist(side: side, force: pumpForce, hold: rise)))
+            cues.append(MuscleCue(beat: peak - lead + pumpRelease / p, muscle: .puff(amount: pumpPuff, hold: pumpPuffHold / p, lift: 0)))
+        }
+        // A small bounce on the other kicks: a dip, then a puff that springs
+        // him back up as tall as his idle sit.
+        for kick in [0.0, 2, 3, 4, 6, 7] {
+            let at = kick == 0 ? 8 - dip : kick - dip
+            cues.append(MuscleCue(beat: at, muscle: .press(depth: pumpDip, hold: dip)))
+            cues.append(MuscleCue(beat: kick, muscle: .puff(amount: pumpDipPuff, hold: pumpDipPuffHold / p, lift: 0)))
+        }
+        return MuscleScore(name: "pump", loopBeats: 8, cues: cues)
+    }
+
+    static let pumpForce = 4500.0
+    static let pumpRise = 0.14
+    static let pumpLead = -0.04
+    static let pumpRelease = 0.0
+    static let pumpPuff = 0.2
+    static let pumpPuffHold = 0.06
+    static let pumpDip = 0.12
+    static let pumpDipPress = 0.08
+    static let pumpDipPuff = 0.25
+    static let pumpDipPuffHold = 0.06
+
     static let bounceDepth = 0.45
     static let bouncePress = 0.14
     static let bounceLead = 0.01
@@ -251,8 +293,17 @@ struct MuscleDriver: Sendable {
     static let rightPoint = 0
     static let topPoint = 12
     static let leftPoint = 24
+    /// Where a fist pushes: 45 degrees off vertical on each side.
+    static let rightFist = 9
+    static let leftFist = 15
+    /// The shoulders either side of a fist, and how hard each is pulled in.
+    static let fistShoulder = 4
+    static let fistPull = 0.577
+    static let fistOuterPull = 0.3
+    /// Sum of the nudge's seven weights.
+    static let nudgeWeight = 1 + 2 * (Darwin.exp(-0.25) + Darwin.exp(-1) + Darwin.exp(-2.25))
 
-    private enum HoldKind: Sendable { case press, puff, lean }
+    private enum HoldKind: Sendable { case press, puff, lean, fist }
 
     private struct Hold: Sendable {
         var kind: HoldKind
@@ -318,6 +369,12 @@ struct MuscleDriver: Sendable {
             case let .shimmy(side, speed):
                 let index = side >= 0 ? Self.rightPoint : Self.leftPoint
                 nudges.append(Nudge(index: index, speed: speed * size * radius))
+            case let .fist(side, force, hold):
+                // A fist under the skin's stretch limit only rounds his
+                // shoulder; at it, the tent snaps up. So every take pushes
+                // the full fist and a soft take is softer between pumps.
+                let f = force
+                holds.append(Hold(kind: .fist, amount: (side >= 0 ? 1 : -1) * f, start: due, end: due + hold * period))
             case let .nod(speed):
                 // Inward at the top: a negative outward kick.
                 nudges.append(Nudge(index: Self.topPoint, speed: -speed * size * radius))
@@ -329,6 +386,28 @@ struct MuscleDriver: Sendable {
             }
         }
         holds.removeAll { time + 1e-9 >= $0.end }
+        for fist in holds where fist.kind == .fist {
+            let side: Int = fist.amount >= 0 ? 1 : -1
+            let index = side > 0 ? Self.rightFist : Self.leftFist
+            let speed = abs(fist.amount) * radius * max(dt, 0)
+            // Out at the fist, in at the shoulder toward his top: the peak
+            // is narrower than one nudge and its slope runs down over his
+            // top. The side below the fist is barely pulled, so it slopes
+            // out under the peak instead of standing as a wall.
+            let inner = index + side * Self.fistShoulder
+            let outer = index - side * Self.fistShoulder
+            let kicks = [(index, speed), (inner, -speed * Self.fistPull), (outer, -speed * Self.fistOuterPull)]
+            var net = Vec2.zero
+            for (point, amount) in kicks {
+                nudges.append(Nudge(index: point, speed: amount))
+                let angle = Double(point) / Double(SoftBody.pointCount) * 2 * Double.pi
+                net = net + Vec2(Darwin.cos(angle), Darwin.sin(angle)) * (amount * Self.nudgeWeight)
+            }
+            // What is left over sideways is taken back from the whole body,
+            // so he does not slide off his seat. Upward is left: a pump
+            // lifts his weight a little.
+            push = push - Vec2(net.x, 0) / Double(SoftBody.pointCount)
+        }
         let pressing = holds.filter { $0.kind == .press }.map(\.amount).max() ?? 0
         let puffing = holds.filter { $0.kind == .puff }.map(\.amount).max() ?? 0
         let leaning = holds.last { $0.kind == .lean }?.amount ?? 0

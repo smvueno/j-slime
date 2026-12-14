@@ -44,7 +44,7 @@ final class ShowreelTests: XCTestCase {
         if wanted("happy") { try studio.pet() }
         // `SLIME_SHOWREEL_ONLY=dance-bounce` films a recorded move to a drum
         // track, into `build/showreel/` only. One scene per move.
-        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod"] where wanted("dance-\(move)", readme: false) {
+        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump"] where wanted("dance-\(move)", readme: false) {
             try studio.danceFilm(move: move)
         }
     }
@@ -1209,13 +1209,21 @@ private enum DanceSignature {
     /// swings through the middle is sharp.
     case leanRight
 
+    /// The fist pump: how far his skin reaches up and out at 45 degrees on
+    /// either side, from the middle of his belly.
+    case fistReach
+
     /// True when the moment is a rising crossing of the middle, not a peak.
     var crosses: Bool { self == .leanRight }
+
+    /// How many alike moments one take holds.
+    var repeatsInTake: Int { self == .fistReach ? 2 : 1 }
 
     init(move: String) {
         switch move {
         case "hop", "pop": self = .highest
         case "sway", "shimmy": self = .leanRight
+        case "pump": self = .fistReach
         default: self = .flattest
         }
     }
@@ -1242,6 +1250,9 @@ private enum DanceSignature {
             let bottom = points.filter { $0.y < lo.y + (mid - lo.y) * 0.6 }
             func meanX(_ ps: [Vec2]) -> Double { ps.isEmpty ? c.x : ps.reduce(0.0) { $0 + $1.x } / Double(ps.count) }
             return meanX(top) - meanX(bottom)
+        case .fistReach:
+            let half = 0.5.squareRoot()
+            return points.map { (abs($0.x - c.x) + $0.y - lo.y) * half }.max() ?? 0
         }
     }
 }
@@ -1267,9 +1278,11 @@ extension ReelStudio {
         guard let card = clips.cards.first(where: { $0.move == move }) else {
             throw ReelError.gif("no \(name) card")
         }
-        let takeBeats = card.beats ?? 1
-        let loopKicks = max(1, Int(takeBeats.rounded()))
         let signature = DanceSignature(move: move)
+        // The fist pump's two fists, one each bar, look alike to the
+        // signature, so its sync repeats every bar, half the take.
+        let takeBeats = (card.beats ?? 1) / Double(signature.repeatsInTake)
+        let loopKicks = max(1, Int(takeBeats.rounded()))
 
         let rig = Rig(desk: desk, clips: clips, seed: 5)
         rig.sim.usesRecordedDance = true
@@ -1333,7 +1346,8 @@ extension ReelStudio {
                 return best / Double(n) * takeBeats
             }
             let best = values.indices.max { values[$0] < values[$1] } ?? 0
-            return Double(best) / Double(take.frames.count) * takeBeats
+            let beat = Double(best) / Double(take.frames.count) * takeBeats * Double(signature.repeatsInTake)
+            return beat.truncatingRemainder(dividingBy: takeBeats)
         }
 
         // Sync: each loop's peak against where the take puts it after the kick.
@@ -1381,7 +1395,14 @@ extension ReelStudio {
                 if loopKicks > 1 {
                     var scores = [Double](repeating: 0, count: loopKicks)
                     for (k, kick) in kicks.enumerated() where (kick.bar < barsPerHalf) == strongHalf {
-                        scores[k % loopKicks] += peak(kick)?.value ?? 0
+                        guard let found = peak(kick) else { continue }
+                        if signature == .fistReach {
+                            // His fists start on whichever kick the dance began on:
+                            // the kicks whose fists land nearest where the take puts them.
+                            scores[k % loopKicks] -= abs(found.at - (kick.time + expect))
+                        } else {
+                            scores[k % loopKicks] += found.value
+                        }
                     }
                     parity = scores.indices.max { scores[$0] < scores[$1] } ?? 0
                 }

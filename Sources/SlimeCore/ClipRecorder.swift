@@ -264,6 +264,7 @@ extension ClipStudio {
         case "shimmy": { period, _ in .shimmy(period: period) }
         case "pop": { period, strength in .pop(period: period, strength: strength) }
         case "nod": { period, _ in .nod(period: period) }
+        case "pump": { period, _ in .pump(period: period) }
         default: nil
         }
     }
