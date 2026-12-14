@@ -1,0 +1,8 @@
+name: dance-nod
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: nod
+beats: 1
+hit: 0

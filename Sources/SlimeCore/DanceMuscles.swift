@@ -180,20 +180,27 @@ struct MuscleScore: Equatable, Sendable {
     static let popCrouch = 0.4
     static let popPuff = 0.25
 
-    /// Loops every beat. His top dips in on the kick, with a shallow press,
-    /// and bobs back up: a calm nod for quiet music.
+    /// Loops every beat. His top dips in just before the kick, with a
+    /// shallow press, so it is lowest on the kick, then a small puff bobs
+    /// it back up past round: a calm nod for quiet music, smaller and
+    /// softer than the bounce.
     static func nod(period: Double) -> MuscleScore {
         let p = max(period, 0.05)
         let dip = nodPress / p
         return MuscleScore(name: "nod", loopBeats: 1, cues: [
             MuscleCue(beat: 1 - dip, muscle: .press(depth: nodDepth, hold: dip)),
-            MuscleCue(beat: 1 - dip, muscle: .nod(speed: nodSpeed)),
+            MuscleCue(beat: 1 - nodLead / p, muscle: .nod(speed: nodSpeed)),
+            MuscleCue(beat: nodRise / p, muscle: .puff(amount: nodPuff, hold: nodPuffHold / p, lift: 0)),
         ])
     }
 
-    static let nodSpeed = 1.2
-    static let nodDepth = 0.08
-    static let nodPress = 0.08
+    static let nodSpeed = 3.0
+    static let nodLead = 0.07
+    static let nodDepth = 0.15
+    static let nodPress = 0.1
+    static let nodRise = 0.02
+    static let nodPuff = 0.08
+    static let nodPuffHold = 0.07
 
     static let bounceDepth = 0.45
     static let bouncePress = 0.14

@@ -93,6 +93,25 @@ final class DanceMovesTests: XCTestCase {
         }
     }
 
+    // MARK: - Nod
+
+    func testNodBobsHisTopGentlerThanTheBounce() throws {
+        let card = try playsLikeADance("nod", beats: 1, leavesTheBar: false)
+        let bounce = try XCTUnwrap(try ClipLibrary.load(from: clipsRoot()).cards.first { $0.move == "bounce" })
+        for take in card.takes {
+            let heights = take.frames.map { height($0.positions) }
+            XCTAssertGreaterThan(spread(heights), 2.5, "\(take.name) hardly nods")
+            let bounceTake = try XCTUnwrap(bounce.takes.first { $0.name == take.name })
+            let bounceHeights = bounceTake.frames.map { height($0.positions) }
+            XCTAssertLessThan(spread(heights), spread(bounceHeights), "\(take.name) is as big as a bounce")
+            // His top is lowest near the kick.
+            let lowest = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            let near = min(lowest, heights.count - lowest)
+            XCTAssertLessThanOrEqual(Double(near), 0.25 * Double(heights.count), "\(take.name) nods off the beat")
+        }
+        try strongerIsBigger(card) { frames in self.spread(frames.map { self.height($0.positions) }) }
+    }
+
     // MARK: - Helpers
 
     private func height(_ points: [Vec2]) -> Double {
