@@ -1,0 +1,8 @@
+name: dance-sway
+kind: clip
+situation: dancing
+weight: 0
+repeat: yes
+move: sway
+beats: 2
+hit: 0
