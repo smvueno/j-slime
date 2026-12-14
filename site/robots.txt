@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://smvueno.github.io/j-slime/sitemap.xml

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slime, a tiny desktop pet for your Mac Dock</title>
+<meta name="description" content="Slime is a free desktop pet for Mac: a tiny black soft-body blob that lives on your Dock, naps, gets thrown, and dances to your music. Apple silicon, macOS 15 or newer.">
+<link rel="canonical" href="https://smvueno.github.io/j-slime/">
+<link rel="icon" type="image/png" href="media/logo.png">
+<link rel="apple-touch-icon" href="media/logo.png">
+<meta name="theme-color" content="#e6def7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16122b" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Slime">
+<meta property="og:title" content="Slime, a tiny desktop pet for your Mac Dock">
+<meta property="og:description" content="A tiny black soft-body slime that lives on your Dock and keeps you company while you work. Free for Mac.">
+<meta property="og:url" content="https://smvueno.github.io/j-slime/">
+<meta property="og:image" content="https://smvueno.github.io/j-slime/media/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Slime, a small black blob with two eyes, sitting on the macOS Dock">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Slime, a tiny desktop pet for your Mac Dock">
+<meta name="twitter:description" content="A tiny black soft-body slime that lives on your Dock and keeps you company while you work. Free for Mac.">
+<meta name="twitter:image" content="https://smvueno.github.io/j-slime/media/social.png">
+<meta name="twitter:image:alt" content="Slime, a small black blob with two eyes, sitting on the macOS Dock">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Slime",
+  "description": "A tiny black soft-body slime pet that lives on top of the macOS Dock.",
+  "operatingSystem": "macOS 15 or newer (Apple silicon)",
+  "applicationCategory": "EntertainmentApplication",
+  "image": "https://smvueno.github.io/j-slime/media/social.png",
+  "url": "https://smvueno.github.io/j-slime/",
+  "downloadUrl": "https://github.com/smvueno/j-slime/releases/latest/download/Slime.zip",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Jens Madsen", "url": "https://github.com/smvueno" }
+}
+</script>
+
+<style>
+:root {
+  --ink: #1d1740;
+  --ink-soft: #4b4570;
+  --paper: #fbf9ff;
+  --glass: rgba(255, 255, 255, .62);
+  --glass-edge: rgba(255, 255, 255, .85);
+  --sky-a: #d9f1ea;
+  --sky-b: #ddd3f5;
+  --sky-c: #fbdcd3;
+  --accent: #4a37c8;
+  --accent-ink: #ffffff;
+  --coffee: #ffd9a8;
+  --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 12px 32px -14px rgba(52, 36, 120, .35);
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f1edff;
+    --ink-soft: #bdb5e3;
+    --paper: #16122b;
+    --glass: rgba(40, 32, 84, .55);
+    --glass-edge: rgba(150, 130, 255, .22);
+    --sky-a: #14303a;
+    --sky-b: #231a4d;
+    --sky-c: #3a2140;
+    --accent: #b9acff;
+    --accent-ink: #17103a;
+    --coffee: #ffcf94;
+    --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 12px 32px -14px rgba(0, 0, 0, .6);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font: 1.0625rem/1.6 var(--body);
+  color: var(--ink);
+  background:
+    radial-gradient(70rem 40rem at 0% -10%, var(--sky-a), transparent 60%),
+    radial-gradient(60rem 40rem at 100% 0%, var(--sky-c), transparent 60%),
+    linear-gradient(180deg, var(--sky-b), var(--paper) 70rem);
+  background-color: var(--paper);
+  background-repeat: no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+code, kbd { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+.wrap { width: min(68rem, 100% - 2.5rem); margin-inline: auto; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--ink); color: var(--paper); padding: .6rem 1rem; z-index: 10; }
+.skip:focus { left: .5rem; top: .5rem; }
+
+h1, h2, h3 { font-family: var(--round); line-height: 1.12; margin: 0; letter-spacing: -.015em; }
+h1 { font-size: clamp(3.4rem, 11vw, 6.4rem); font-weight: 800; letter-spacing: -.04em; }
+h2 { font-size: clamp(1.75rem, 4.5vw, 2.5rem); font-weight: 800; }
+h3 { font-size: 1.2rem; font-weight: 700; }
+p { margin: 0 0 1em; }
+.lede { font-size: clamp(1.2rem, 2.6vw, 1.5rem); font-family: var(--round); font-weight: 600; line-height: 1.35; margin-bottom: 1.5rem; max-width: 24ch; }
+
+/* ---------- hero ---------- */
+.hero { padding: 1.5rem 0 4rem; }
+.brand { display: flex; align-items: center; gap: .6rem; font: 800 1.15rem var(--round); margin-bottom: 2.5rem; }
+.brand img { width: 2.4rem; }
+.hero-grid { display: grid; gap: 2.5rem; align-items: center; }
+@media (min-width: 52rem) { .hero-grid { grid-template-columns: 1fr 1.15fr; } }
+
+.cta { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: .9rem; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  font: 800 1.15rem var(--round);
+  padding: 1rem 1.7rem; border-radius: 999px; text-decoration: none;
+  transition: transform .15s ease;
+}
+.btn-main { background: var(--accent); color: var(--accent-ink); font-size: 1.35rem; padding: 1.1rem 2.1rem; box-shadow: 0 10px 24px -10px var(--accent); }
+.btn-coffee { background: var(--coffee); color: #3a2410; }
+.btn:hover { transform: translateY(-2px) scale(1.02); }
+.btn:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover, .btn:active { transform: none; } }
+.fine { color: var(--ink-soft); font-size: .98rem; margin: 0; }
+
+/* The screen: slime's home */
+.screen {
+  border-radius: 1.6rem; overflow: hidden; background: var(--glass);
+  border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
+}
+.screen img { width: 100%; }
+
+/* ---------- sections ---------- */
+section { padding: 3.5rem 0; }
+.section-head { margin-bottom: 2rem; max-width: 40rem; }
+.section-head p { color: var(--ink-soft); margin: .6rem 0 0; }
+
+.clips { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.clip { margin: 0; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.4rem; overflow: hidden; box-shadow: var(--shadow); }
+.clip figcaption { padding: .9rem 1.1rem 1.1rem; }
+.clip figcaption strong { display: block; font: 700 1.1rem var(--round); }
+.clip figcaption span { color: var(--ink-soft); font-size: .98rem; }
+.clip.wide { grid-column: 1 / -1; }
+@media (min-width: 46rem) {
+  .clip.wide { display: grid; grid-template-columns: 1.4fr 1fr; align-items: center; }
+  .clip.wide figcaption { padding: 1.5rem; }
+}
+
+.facts { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: .9rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.facts li { padding-left: 1.6rem; position: relative; }
+.facts li::before { content: ""; position: absolute; left: 0; top: .55em; width: .8rem; height: .6rem; background: var(--ink); border-radius: 50% 50% 45% 45%; }
+.facts b { font-family: var(--round); }
+
+.faces { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: center; margin-top: 2.5rem; }
+.faces img { width: clamp(4.2rem, 13vw, 6.5rem); }
+
+/* install */
+.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 44rem; }
+.steps li { counter-increment: s; position: relative; padding: 1.1rem 1.2rem 1.1rem 4rem; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.2rem; box-shadow: var(--shadow); }
+.steps li::before {
+  content: counter(s); position: absolute; left: 1rem; top: 50%; translate: 0 -50%;
+  width: 2.2rem; height: 2.2rem; display: grid; place-items: center;
+  font: 800 1.1rem var(--round); color: var(--accent-ink); background: var(--accent); border-radius: 50%;
+}
+.steps p { margin: 0; }
+.steps .why { color: var(--ink-soft); font-size: .98rem; margin-top: .4rem; }
+pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: #1d1740; color: #f1edff; border-radius: .8rem; overflow-x: auto; font-size: .95rem; }
+@media (prefers-color-scheme: dark) { pre { background: #0d0a1e; } }
+.perm { color: var(--ink-soft); max-width: 44rem; margin-top: 1.4rem; font-size: .98rem; }
+
+/* support */
+.support { text-align: center; }
+.support .box { background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 2rem; padding: 3rem 1.5rem; box-shadow: var(--shadow); }
+.support .cta { justify-content: center; margin-top: 1.5rem; }
+.support p { max-width: 34rem; margin-inline: auto; }
+
+/* licence */
+table { border-collapse: collapse; width: 100%; max-width: 44rem; background: var(--glass); border-radius: 1rem; overflow: hidden; box-shadow: var(--shadow); }
+th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--glass-edge); vertical-align: top; }
+th { font-family: var(--round); }
+tr:last-child td { border-bottom: 0; }
+td:last-child, th:last-child { white-space: nowrap; font-weight: 700; }
+.biz { max-width: 44rem; margin-top: 1.5rem; padding: 1.1rem 1.3rem; border-left: 5px solid var(--accent); background: var(--glass); border-radius: .4rem 1rem 1rem .4rem; }
+.biz p { margin: 0; }
+
+.more ul { padding-left: 1.2rem; max-width: 44rem; }
+.more li { margin-bottom: .6rem; }
+
+footer { padding: 2.5rem 0 3.5rem; color: var(--ink-soft); font-size: .95rem; }
+footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-edge); margin-bottom: 1.4rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install steps</a>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand"><img src="media/logo.png" width="429" height="325" alt="">Slime</div>
+    <div class="hero-grid">
+      <div>
+        <h1>Slime</h1>
+        <p class="lede">A tiny black slime who lives on your Dock and keeps you company while you work.</p>
+        <div class="cta">
+          <a class="btn btn-main" href="https://github.com/smvueno/j-slime/releases/latest/download/Slime.zip">Download for Mac</a>
+          <a class="btn btn-coffee" href="https://ko-fi.com/G7Z52CBZU3">Buy me a coffee</a>
+        </div>
+        <p class="fine">Free. Apple silicon, macOS 15 or newer.</p>
+      </div>
+      <div class="screen">
+        <img src="media/hero.gif" width="640" height="324" alt="Slime, a small black blob, dancing on the Dock and pumping a fist in the air" fetchpriority="high">
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="what">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>What he does</h2>
+      <p>He is a soft body, not a canned animation. He squishes like real goo.</p>
+    </div>
+    <div class="clips">
+      <figure class="clip">
+        <img src="media/sit.gif" width="640" height="360" loading="lazy" alt="Slime sitting on the Dock, looking around and wiggling">
+        <figcaption><strong>Sits on your Dock</strong><span>He looks around, wiggles, and hops back up if he falls off.</span></figcaption>
+      </figure>
+      <figure class="clip">
+        <img src="media/nap.gif" width="640" height="360" loading="lazy" alt="Slime napping on the Dock">
+        <figcaption><strong>Naps when you are busy</strong><span>Leave him alone for a while and he dozes off.</span></figcaption>
+      </figure>
+      <figure class="clip">
+        <img src="media/poke.gif" width="640" height="360" loading="lazy" alt="Slime hopping out of the pointer's way on the Dock">
+        <figcaption><strong>Gets poked</strong><span>He hops out of the pointer's way. Rude, but he forgives you.</span></figcaption>
+      </figure>
+      <figure class="clip">
+        <img src="media/throw.gif" width="640" height="360" loading="lazy" alt="Slime thrown off the Dock, then hopping back up">
+        <figcaption><strong>Gets thrown</strong><span>Grab him, stretch him, throw him. He gets dizzy, then hops back home.</span></figcaption>
+      </figure>
+      <figure class="clip">
+        <img src="media/happy.gif" width="640" height="360" loading="lazy" alt="Slime smiling while the pointer pets him">
+        <figcaption><strong>Likes being petted</strong><span>Move the pointer over him gently and he smiles.</span></figcaption>
+      </figure>
+      <figure class="clip wide">
+        <img src="media/dance.gif" width="640" height="324" loading="lazy" alt="Slime dancing on the Dock to the music">
+        <figcaption><strong>Dances to your music</strong><span>When your Mac plays something with a beat, he dances. He only listens for the beat: each moment of sound becomes one loudness number and is thrown away.</span></figcaption>
+      </figure>
+    </div>
+
+    <ul class="facts">
+      <li><b>Tiny on your Mac.</b> While he sits still he plays recorded idle clips and the display pauses when nothing changes, so he costs almost nothing.</li>
+      <li><b>Never in the way.</b> He blocks no clicks except on his own body. Over the Dock, clicks go to the Dock.</li>
+      <li><b>Nothing leaves your Mac.</b> The app has no network code. Nothing is recorded, saved or sent anywhere.</li>
+      <li><b>Soft by design.</b> 48 skin points, springs, water-balloon pressure and a soft memory of his shape, drawn as one glossy blob.</li>
+    </ul>
+
+    <div class="faces" aria-label="Some of his faces">
+      <img src="media/faces/happy.png" width="429" height="325" loading="lazy" alt="Slime, happy">
+      <img src="media/faces/love.png" width="429" height="325" loading="lazy" alt="Slime, in love">
+      <img src="media/faces/wink.png" width="429" height="325" loading="lazy" alt="Slime, winking">
+      <img src="media/faces/sleepy.png" width="429" height="325" loading="lazy" alt="Slime, sleepy">
+      <img src="media/faces/surprised.png" width="429" height="325" loading="lazy" alt="Slime, surprised">
+      <img src="media/faces/excited.png" width="429" height="325" loading="lazy" alt="Slime, excited">
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Get him on your Dock</h2>
+      <p>Four steps. One of them is a line in Terminal.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <p><a href="https://github.com/smvueno/j-slime/releases/latest/download/Slime.zip"><strong>Download Slime.zip</strong></a> and unzip it to get <code>Slime.app</code>.</p>
+      </li>
+      <li>
+        <p>Open Terminal and type this, then a space, then drag <code>Slime.app</code> into the window and press Return.</p>
+        <pre><code>xattr -dr com.apple.quarantine</code></pre>
+        <p class="why">Why: Slime is not notarized yet (that needs a paid Apple Developer account). So macOS marks the download and says it is damaged. This line only clears that mark.</p>
+      </li>
+      <li><p>Open <code>Slime.app</code>.</p></li>
+      <li><p>Allow Accessibility when asked. He stays hidden until you do, then he appears.</p></li>
+    </ol>
+    <p class="perm">He needs Accessibility to find where your Dock is, so he knows where to sit. The first time he dances, macOS asks for System Audio Recording, so he can hear the beat. His source is public if you would rather read it first.</p>
+  </div>
+</section>
+
+<section id="support" class="support">
+  <div class="wrap">
+    <div class="box">
+      <h2>Slime is free</h2>
+      <p>If he makes your day a bit nicer, buy me a coffee. It helps me keep making small things like him.</p>
+      <div class="cta">
+        <a class="btn btn-coffee" href="https://ko-fi.com/G7Z52CBZU3">Ko-fi</a>
+        <a class="btn btn-coffee" href="https://paypal.me/smvueno">PayPal</a>
+      </div>
+      <p class="fine">Ko-fi takes cards and PayPal, and you need no account.</p>
+    </div>
+  </div>
+</section>
+
+<section id="licence">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>The licence, in plain words</h2>
+      <p>Free to use, change and share. Not free to sell. The source is public and free to use. The legal text is MIT with the Commons Clause.</p>
+    </div>
+    <table>
+      <thead><tr><th scope="col">You want to</th><th scope="col">Allowed?</th></tr></thead>
+      <tbody>
+        <tr><td>Use Slime at home or at work</td><td>Yes</td></tr>
+        <tr><td>Install it on all computers in your own company</td><td>Yes</td></tr>
+        <tr><td>Change it and share your version for free, keeping the credit to Jens Madsen</td><td>Yes</td></tr>
+        <tr><td>Sell Slime or a renamed copy</td><td>No</td></tr>
+        <tr><td>Charge people to install, set up, host or support it for them</td><td>No</td></tr>
+      </tbody>
+    </table>
+    <div class="biz">
+      <p><strong>Want to sell it, bundle it or offer it as a paid service? Ask first.</strong> <a href="https://github.com/smvueno/j-slime/issues/new">Open an issue</a> titled "Commercial licence" and Jens Madsen will get in touch. Good deals are welcome.</p>
+    </div>
+    <p class="fine" style="margin-top:1rem"><a href="https://github.com/smvueno/j-slime/blob/main/LICENSE">Read the full LICENSE</a></p>
+  </div>
+</section>
+
+<section id="more" class="more">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>More from the maker</h2>
+      <p>Slime and J-MOUNT are the first of the J apps: small, free Mac tools by Jens Madsen.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/smvueno/j-mount">J-MOUNT</a>: cloud drives and servers in Finder on macOS, from a light menu-bar app.</li>
+      <li>Want to build on Slime? Read <a href="https://github.com/smvueno/j-slime">the code on GitHub</a> or see <a href="https://github.com/smvueno/j-slime/issues/1">the roadmap</a>. Bug reports and pull requests are welcome.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="dock" aria-hidden="true"></div>
+    <p>Slime is a personal project and a work in progress, made by Jens Madsen. He is not sandboxed and not on the App Store. Everything runs on your Mac. This page has no trackers and makes no outside requests.</p>
+  </div>
+</footer>
+</body>
+</html>
