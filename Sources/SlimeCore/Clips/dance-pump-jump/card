@@ -1,8 +1,10 @@
 name: dance-pump-jump
 kind: clip
 situation: dancing
-weight: 0
+weight: 2
 repeat: yes
 move: pump-jump
 beats: 8
 hit: 0
+energy: 0.7-1.0
+role: groove

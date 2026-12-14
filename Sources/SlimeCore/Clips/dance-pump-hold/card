@@ -1,8 +1,10 @@
 name: dance-pump-hold
 kind: clip
 situation: dancing
-weight: 0
+weight: 1
 repeat: yes
 move: pump-hold
 beats: 8
 hit: 0
+energy: 0.8-1.0
+role: drop

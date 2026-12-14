@@ -426,7 +426,7 @@ final class DanceMovesTests: XCTestCase {
         let card = try XCTUnwrap(library.cards.first { $0.move == move }, "no card for \(move)")
         XCTAssertEqual(card.name, "dance-\(move)")
         XCTAssertEqual(card.situation, .dancing)
-        XCTAssertEqual(card.weight, 0, "a new move ships switched off")
+        XCTAssertGreaterThan(card.weight, 0, "an approved move ships switched on")
         XCTAssertNil(card.action)
         XCTAssertEqual(card.beats, beats)
         XCTAssertEqual(card.takes.count, 6)

@@ -1,8 +1,10 @@
 name: dance-hop
 kind: clip
 situation: dancing
-weight: 0
+weight: 2
 repeat: yes
 move: hop
 beats: 2
 hit: 0
+energy: 0.62-1.0
+role: groove

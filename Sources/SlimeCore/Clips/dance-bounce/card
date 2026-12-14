@@ -1,8 +1,10 @@
 name: dance-bounce
 kind: clip
 situation: dancing
-weight: 0
+weight: 3
 repeat: yes
 move: bounce
 beats: 1
 hit: 0
+energy: 0.3-0.75
+role: groove

@@ -217,6 +217,11 @@ public struct ClipCard: Equatable, Sendable {
     public var beats: Double?
     /// Beat inside the take where the kick lands. Frame 0 when it is 0.
     public var hit: Double?
+    /// How loud and full the music is when this move fits, 0 to 1
+    /// (`energy: 0.3-0.7`). Dance cards only.
+    public var energy: ClosedRange<Double>?
+    /// What the move is for in a song (`role: groove`). Dance cards only.
+    public var role: DanceRole?
 
     public init(
         name: String,
@@ -228,7 +233,9 @@ public struct ClipCard: Equatable, Sendable {
         takes: [ClipTake],
         move: String? = nil,
         beats: Double? = nil,
-        hit: Double? = nil
+        hit: Double? = nil,
+        energy: ClosedRange<Double>? = nil,
+        role: DanceRole? = nil
     ) {
         self.name = name
         self.kind = kind
@@ -240,6 +247,8 @@ public struct ClipCard: Equatable, Sendable {
         self.move = move
         self.beats = beats
         self.hit = hit
+        self.energy = energy
+        self.role = role
     }
 }
 
@@ -430,6 +439,8 @@ func parseCard(_ text: String, folder: URL) -> ClipCard? {
     if kind == .clip, action == nil, move == nil { return nil }
     let beats = fields["beats"].flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     let hit = fields["hit"].flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil }
+    let energy = fields["energy"].flatMap(parseEnergy)
+    let role = fields["role"].flatMap(DanceRole.init(rawValue:))
     var takes: [ClipTake] = []
     if kind == .clip {
         let files = (try? FileManager.default.contentsOfDirectory(
@@ -454,8 +465,19 @@ func parseCard(_ text: String, folder: URL) -> ClipCard? {
         takes: takes,
         move: move,
         beats: beats,
-        hit: hit
+        hit: hit,
+        energy: energy,
+        role: role
     )
+}
+
+/// `0.3-0.7`: two numbers from 0 to 1, the first not above the second.
+private func parseEnergy(_ text: String) -> ClosedRange<Double>? {
+    let parts = text.split(separator: "-", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+    guard parts.count == 2, let lo = Double(parts[0]), let hi = Double(parts[1]),
+          lo.isFinite, hi.isFinite, lo >= 0, hi <= 1, lo <= hi
+    else { return nil }
+    return lo ... hi
 }
 
 private func appendUInt16(_ value: UInt16, to data: inout Data) {

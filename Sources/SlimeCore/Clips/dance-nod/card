@@ -1,8 +1,10 @@
 name: dance-nod
 kind: clip
 situation: dancing
-weight: 0
+weight: 2
 repeat: yes
 move: nod
 beats: 1
 hit: 0
+energy: 0.0-0.35
+role: groove

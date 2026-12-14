@@ -1,8 +1,10 @@
 name: dance-shimmy
 kind: clip
 situation: dancing
-weight: 0
+weight: 2
 repeat: yes
 move: shimmy
 beats: 1
 hit: 0
+energy: 0.35-0.8
+role: groove
