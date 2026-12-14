@@ -205,14 +205,17 @@ extension ClipStudio {
     ]
     /// A take runs this many loops of the score before a loop may be kept,
     /// so the motion has settled into a steady repeat. The next few loops
-    /// are candidates, and the one that closes best is kept.
+    /// are candidates, and the one that closes best is kept. A move that
+    /// leaves the bar lands a little differently each time, so there are many.
     static let danceLoops = 6
-    static let danceCandidates = 5
+    static let danceCandidates = 16
 
     /// Kick times, in seconds, of the loops a take may be cut from.
     static func danceKicks(loop: Double) -> [Double] {
         (0 ..< danceCandidates).map { Double(danceLoops - 1 + $0) * loop }
     }
+    /// Places in the loop, evenly spread, that a take may be cut at.
+    static let danceCutPhases = 8
     /// Frames at the end of a take that are bent onto frame 0.
     static let danceSeamFrames = 4
 
@@ -303,15 +306,24 @@ extension ClipStudio {
         func gap(_ a: [Vec2], _ b: [Vec2]) -> Double {
             zip(a, b).reduce(0.0) { $0 + ($1.0 - $1.1).length } / Double(max(a.count, 1))
         }
-        // Every loop is cut on a kick, the moment a press lets go. A soft
-        // body never repeats exactly, so the loop that closes best wins.
+        // A soft body never repeats exactly, so the loop that closes best
+        // wins. It may be cut anywhere in the loop, at whole frames from a
+        // kick: a cut in a calm moment closes far better than one in the
+        // middle of a landing. The frames are then turned round so frame 0
+        // is still the kick.
         var start = 0.0
+        var shift = 0
         var seam = Double.infinity
         for kick in danceKicks(loop: loop) {
-            let closes = gap(sample(kick + loop).positions, sample(kick).positions)
-            if closes < seam {
-                seam = closes
-                start = kick
+            for part in 0 ..< danceCutPhases {
+                let offset = Int((Double(part) / Double(danceCutPhases) * Double(count)).rounded()) % count
+                let cut = kick + Double(offset) * loop / Double(count)
+                let closes = gap(sample(cut + loop).positions, sample(cut).positions)
+                if closes < seam - 1e-9 {
+                    seam = closes
+                    start = cut
+                    shift = offset
+                }
             }
         }
         var frames = (0 ..< count).map { sample(start + Double($0) * loop / Double(count)) }
@@ -325,18 +337,22 @@ extension ClipStudio {
             frames[index].positions = frames[index].positions.map { Vec2($0.x - across, $0.y) }
         }
         end.positions = end.positions.map { Vec2($0.x - across, $0.y) }
-        let first = frames[0]
-        // Bend the last few frames onto frame 0, so the wrap has no step.
+        let cutFirst = frames[0]
+        // Bend the last few frames onto the cut's first, so the wrap has no step.
         let blend = min(danceSeamFrames, count - 1)
         for j in 0 ..< blend {
             let index = count - blend + j
             let t = Double(j + 1) / Double(blend + 1)
             let weight = t * t * (3 - 2 * t)
-            frames[index].positions = zip(frames[index].positions, zip(first.positions, end.positions))
+            frames[index].positions = zip(frames[index].positions, zip(cutFirst.positions, end.positions))
                 .map { $0 + ($1.0 - $1.1) * weight }
-            frames[index].velocities = zip(frames[index].velocities, zip(first.velocities, end.velocities))
+            frames[index].velocities = zip(frames[index].velocities, zip(cutFirst.velocities, end.velocities))
                 .map { $0 + ($1.0 - $1.1) * weight }
         }
+        // Frame `count - shift` of the cut is the kick.
+        let kickIndex = (count - shift) % count
+        frames = Array(frames[kickIndex...] + frames[..<kickIndex])
+        let first = frames[0]
         let clip = ClipTake(name: take, fps: 60, frames: frames)
 
         let heights = frames.map { height($0.positions) }

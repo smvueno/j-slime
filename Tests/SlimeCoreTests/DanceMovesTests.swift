@@ -65,7 +65,45 @@ final class DanceMovesTests: XCTestCase {
         try strongerIsBigger(card) { frames in spread(frames.map { self.leanRight($0.positions) }) }
     }
 
+    // MARK: - Pop
+
+    func testPopCrouchesDeepAndFliesHighAndTall() throws {
+        let card = try playsLikeADance("pop", beats: 2, leavesTheBar: true)
+        let hop = try XCTUnwrap(try ClipLibrary.load(from: clipsRoot()).cards.first { $0.move == "hop" })
+        for take in card.takes {
+            let belly = take.restingBelly
+            let lift = take.frames.map { ($0.positions.map(\.y).min() ?? 0) - belly }
+            XCTAssertLessThan(lift[0], 1, "\(take.name) is not on the seat at the kick")
+            // One flight a loop, higher than the hop's big one.
+            var flights = 0
+            var flying = false
+            for value in lift + [lift[0]] {
+                if !flying, value > 3 { flights += 1; flying = true }
+                if flying, value < 0.5 { flying = false }
+            }
+            XCTAssertEqual(flights, 1, "\(take.name) should pop once a loop")
+            let hopTake = try XCTUnwrap(hop.takes.first { $0.name == take.name })
+            let hopLift = hopTake.frames.map { ($0.positions.map(\.y).min() ?? 0) - hopTake.restingBelly }.max() ?? 0
+            XCTAssertGreaterThan(lift.max() ?? 0, hopLift, "\(take.name) pops no higher than the hop")
+            // The crouch goes deep before he goes.
+            let heights = take.frames.map { height($0.positions) }
+            XCTAssertLessThan(heights.min() ?? 0, 0.8 * height(take.frames[0].positions) + 4, "\(take.name) hardly crouches")
+            // Taller than wide somewhere in the air.
+            XCTAssertTrue(take.frames.contains { height($0.positions) > width($0.positions) }, "\(take.name) never stretches tall")
+        }
+    }
+
     // MARK: - Helpers
+
+    private func height(_ points: [Vec2]) -> Double {
+        let ys = points.map(\.y)
+        return (ys.max() ?? 0) - (ys.min() ?? 0)
+    }
+
+    private func width(_ points: [Vec2]) -> Double {
+        let xs = points.map(\.x)
+        return (xs.max() ?? 0) - (xs.min() ?? 0)
+    }
 
     /// Checks every shipped take of `move` and plays it on the seat.
     @discardableResult

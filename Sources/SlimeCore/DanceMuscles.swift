@@ -169,13 +169,15 @@ struct MuscleScore: Equatable, Sendable {
         return MuscleScore(name: "pop", loopBeats: 2, cues: [
             MuscleCue(beat: takeoff - popCrouch, muscle: .press(depth: popDepth, hold: popCrouch)),
             MuscleCue(beat: takeoff, muscle: .hop(height: height, sideways: 0)),
-            MuscleCue(beat: takeoff + 0.02 / p, muscle: .puff(amount: popPuff, hold: 0.6 * flight / p, lift: 0)),
+            MuscleCue(beat: takeoff + 0.02 / p, muscle: .puff(amount: popPuff, hold: 0.5 * flight / p, lift: 0)),
+            // He lands into a deep squash and springs back up out of it.
+            MuscleCue(beat: hopLandDelay / p, muscle: .puff(amount: hopLandPuff, hold: hopLandHold / p, lift: 0)),
         ])
     }
 
-    static let popHeight = 0.95
-    static let popDepth = 0.45
-    static let popCrouch = 0.6
+    static let popHeight = 1.7
+    static let popDepth = 0.35
+    static let popCrouch = 0.4
     static let popPuff = 0.25
 
     /// Loops every beat. His top dips in on the kick, with a shallow press,
