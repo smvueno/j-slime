@@ -56,12 +56,37 @@ Put on some music and he dances to it. He hears whatever your Mac is playing, fr
   <img src="docs/media/faces/excited.png" alt="excited" width="110">
 </p>
 
-## Requirements
+## Install
+
+You need a Mac with Apple silicon (M1 or newer) and macOS 15 or newer.
+
+1. Download `Slime.zip` from the [latest release](https://github.com/smvueno/j-slime/releases/latest).
+2. Double-click `Slime.zip` to unzip it. You get a folder named `Slime` with `Slime.app` inside.
+3. Drag `Slime.app` into your Applications folder.
+4. Open Terminal (in Applications, then Utilities), paste this line and press Return:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Slime.app
+   ```
+
+   This clears the mark macOS puts on downloaded apps. Slime is not notarized by Apple, because that needs a paid Apple developer account, so without this step macOS says he is damaged and only offers the Trash. He is not damaged.
+5. Open Slime from your Applications folder. macOS asks you to allow him in System Settings, Privacy & Security, Accessibility. Switch Slime on there. He stays hidden until you do, then appears on top of your Dock.
+6. macOS then asks whether Slime may record system audio. Allow it if you want him to dance to your music. He is happy either way.
+
+That's it. He does not ask again.
+
+### Quit or remove him
+
+- To quit, right-click him and choose Quit. He has no Dock icon and no menu bar icon.
+- He runs only when you open him. He does not start by himself when you log in.
+- To remove him, quit him and drag `Slime.app` from Applications to the Trash. His settings are in the folder `~/Library/Application Support/Slime`, which you can delete too. You can also remove him from the Accessibility and Screen & System Audio Recording lists in System Settings, Privacy & Security.
+
+## Requirements to build him
 
 - An Apple silicon Mac running macOS 15 or newer.
-- Xcode with Swift 6.2, to build him.
+- Xcode with Swift 6.2.
 - The Accessibility permission. He uses it to find where the Dock is, so he knows where to sit. He stays hidden until you allow it.
-- System Audio Recording permission, asked the first time the dance starts. The dance listens to the system audio output only to find the beat. Each bit of audio is turned into one loudness number and thrown away. Nothing is recorded, saved or sent anywhere, and the app contains no network code.
+- System Audio Recording permission, asked right after he first appears. The dance listens to the system audio output only to find the beat. Each bit of audio is turned into one loudness number and thrown away. Nothing is recorded, saved or sent anywhere, and the app contains no network code.
 
 ## Build and run
 

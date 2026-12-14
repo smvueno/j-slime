@@ -4,13 +4,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-swift build -c release
+# The prefix map keeps this folder's path (and so the user name) out of
+# the binary's file names; strip -S drops the debug map that lists them too.
+swift build -c release -Xswiftc -file-prefix-map -Xswiftc "$ROOT/="
 
 BIN=".build/release/Slime"
 APP="build/Slime.app"
 MACOS="$APP/Contents/MacOS"
 mkdir -p "$MACOS"
 cp "$BIN" "$MACOS/Slime"
+strip -S "$MACOS/Slime"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Plain clip files. A nested .bundle makes codesign reject the app.
 mkdir -p "$APP/Contents/Resources"
