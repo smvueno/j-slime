@@ -124,6 +124,7 @@ If he does, you can buy me a coffee. It keeps him (and me) going!
 <p align="center">
   <a href="https://ko-fi.com/G7Z52CBZU3"><img height="40" src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" alt="Buy me a coffee at ko-fi.com"></a>
 </p>
+<p align="center">Ko-fi takes cards and PayPal, and you need no account. <a href="https://paypal.me/smvueno">PayPal directly</a> works too.</p>
 
 ## Free to use. Not free to sell.
 
