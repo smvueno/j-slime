@@ -44,7 +44,7 @@ final class ShowreelTests: XCTestCase {
         if wanted("happy") { try studio.pet() }
         // `SLIME_SHOWREEL_ONLY=dance-bounce` films a recorded move to a drum
         // track, into `build/showreel/` only. One scene per move.
-        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump", "pump-jump"] where wanted("dance-\(move)", readme: false) {
+        for move in ["bounce", "sway", "hop", "shimmy", "pop", "nod", "pump", "pump-jump", "pump-hold"] where wanted("dance-\(move)", readme: false) {
             try studio.danceFilm(move: move)
         }
     }
@@ -1232,7 +1232,7 @@ private enum DanceSignature {
         case "hop", "pop": self = .highest
         case "sway", "shimmy": self = .leanRight
         case "pump": self = .fistReach
-        case "pump-jump": self = .landing
+        case "pump-jump", "pump-hold": self = .landing
         default: self = .flattest
         }
     }

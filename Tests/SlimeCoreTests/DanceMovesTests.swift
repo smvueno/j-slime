@@ -206,6 +206,76 @@ final class DanceMovesTests: XCTestCase {
         }
     }
 
+    /// The drop: a hop on every kick with one fist held up the whole bar,
+    /// further at each top. Never two fists at once.
+    func testPumpHoldKeepsOneFistUpAndNeverTwo() throws {
+        let card = try playsLikeADance("pump-hold", beats: 8, leavesTheBar: true)
+        let sit = try idleSitHeight()
+        for take in card.takes {
+            let strong = take.name.hasSuffix("strong")
+            let n = take.frames.count
+            let belly = take.restingBelly
+            let lift = take.frames.map { ($0.positions.map(\.y).min() ?? 0) - belly }
+            XCTAssertEqual(flights(lift), 8, "\(take.name) should hop on every beat")
+            for (index, frame) in take.frames.enumerated() {
+                XCTAssertFalse(dip(frame.positions, side: 1) && dip(frame.positions, side: -1),
+                               "\(take.name) frame \(index): two fists at once")
+            }
+            for beat in [1, 2, 3, 5, 6, 7] {
+                let side: Double = beat < 4 ? 1 : -1
+                landsOnTheKick(lift, beat: beat, label: take.name)
+                // Held up all through the beat.
+                for i in frames(take, from: Double(beat) - 0.6, to: Double(beat) + 0.2) {
+                    XCTAssertGreaterThan(fist(take.frames[i].positions, side: side).reach, strong ? 7 : 5,
+                                         "\(take.name) beat \(beat): the fist drops while held")
+                }
+                let air = frames(take, from: Double(beat) - 0.6, to: Double(beat) - 0.02)
+                let top = air.max { lift[$0] < lift[$1] } ?? 0
+                checkFist(take.frames[top].positions, side: side, strong: strong, label: "\(take.name) beat \(beat)")
+            }
+            XCTAssertGreaterThan(take.frames.map { bodyHeight($0.positions) }.min() ?? 0, 0.8 * sit, "\(take.name) pancakes")
+            seatedHeightAtHandChange(take, sit: sit)
+        }
+        try strongerIsBigger(card) { frames in
+            frames.map { max(self.fist($0.positions, side: 1).reach, self.fist($0.positions, side: -1).reach) }.max() ?? 0
+        }
+    }
+
+    /// The hold's hand change, on its springs: the old fist is all the way
+    /// in (under 5%) before the new one starts, with a clear beat-fraction
+    /// of no fist at all between, on one landing.
+    func testPumpHoldChangesHandsWithAFistlessMomentBetween() {
+        for band in ClipStudio.danceBands {
+            for size in ClipStudio.danceStrengths {
+                let p = band.period
+                let score = MuscleScore.pumpHold(period: p, strength: size.strength)
+                let rate = 120.0
+                var right = FistSpring()
+                var left = FistSpring()
+                var both: [(Double, Double, Double)] = []
+                let scale = ClipStudio.fistScale(size.strength)
+                for step in 0 ..< Int(4 * 8 * p * rate) {
+                    let beats = Double(step) / rate / p
+                    let goal = score.fistGoal(atBeat: beats)
+                    let retract = score.fistRetractDamping ?? FistSpring.damping
+                    right.step(goal: goal.right * scale, dt: 1 / rate, damping: goal.right > 0 ? FistSpring.damping : retract)
+                    left.step(goal: goal.left * scale, dt: 1 / rate, damping: goal.left > 0 ? FistSpring.damping : retract)
+                    if beats >= 16 { both.append((beats, right.amount, left.amount)) }
+                }
+                let label = "\(band.label)-\(size.label)"
+                XCTAssertFalse(both.contains { abs($0.1) >= 0.05 && abs($0.2) >= 0.05 }, "\(label): two fists at once")
+                for change in [20.0, 24.0] {
+                    let near = both.filter { abs($0.0 - change) < 0.5 }
+                    let clear = near.filter { abs($0.1) < 0.05 && abs($0.2) < 0.05 }
+                    XCTAssertGreaterThanOrEqual(Double(clear.count) / rate / p, 0.1, "\(label) beat \(change): no fistless moment")
+                    // On the landing: the fistless moment is right around the kick.
+                    let middle = clear.map(\.0).reduce(0, +) / Double(max(clear.count, 1))
+                    XCTAssertEqual(middle, change, accuracy: 0.3, "\(label): the hand change is not on the landing")
+                }
+            }
+        }
+    }
+
     /// The landing he changes hands on: once he is down on his seat, he
     /// sits about as tall as his idle sit.
     private func seatedHeightAtHandChange(_ take: ClipTake, sit: Double) {

@@ -268,6 +268,7 @@ extension ClipStudio {
         case "nod": { period, _ in .nod(period: period) }
         case "pump": { period, strength in .pump(period: period, strength: strength) }
         case "pump-jump": { period, strength in .pumpJump(period: period, strength: strength) }
+        case "pump-hold": { period, strength in .pumpHold(period: period, strength: strength) }
         default: nil
         }
     }

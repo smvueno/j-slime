@@ -313,6 +313,38 @@ struct MuscleScore: Equatable, Sendable {
     static let jumpRest = 0.2
     static let jumpLastRest = 0.0
 
+    /// The drop: a hop on every beat with one fist held high the whole bar.
+    /// It reaches a little further at each jump's top and bobs on each
+    /// landing. On the last landing of the bar the fist comes all the way
+    /// in, and only after it is in does the other one come out: never two
+    /// at once.
+    static func pumpHold(period: Double, strength: Double) -> MuscleScore {
+        let p = max(period, 0.05)
+        let (cues, flight) = jumps(period: p, loop: 8)
+        var fists: [FistCue] = []
+        for bar in 0 ..< 2 {
+            let side: Double = bar == 0 ? 1 : -1
+            let start = Double(bar * 4) + max(holdGap, holdGapBeats * p) / p
+            let end = Double(bar * 4 + 4) - holdRelease / p
+            fists.append(FistCue(beat: start, side: side, amount: 1, hold: end - start))
+            // Further at each jump's top, but not on the jump he changes hands on.
+            for beat in 1 ..< 4 {
+                let land = Double(bar * 4 + beat)
+                let takeoff = land - flight / p
+                fists.append(FistCue(beat: takeoff, side: side, amount: holdTop, hold: 0.5 * flight / p))
+            }
+        }
+        return MuscleScore(name: "pump-hold", loopBeats: 8, cues: cues, fists: fists, fistRetractDamping: holdRetract)
+    }
+
+    static let holdTop = 1.15
+    /// The old fist is let go this long before the landing he changes hands on.
+    static let holdRelease = 0.13
+    /// And the new one comes out this long after it (seconds, or a share of the beat, whichever is longer).
+    static let holdGap = 0.09
+    static let holdGapBeats = 0.22
+    static let holdRetract = 0.75
+
     static let bounceDepth = 0.45
     static let bouncePress = 0.14
     static let bounceLead = 0.01
