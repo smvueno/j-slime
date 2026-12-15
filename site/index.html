@@ -100,6 +100,11 @@
   --coffee-ink: #3a2410;
   --coffee-wash: rgba(255, 217, 168, .55);
   --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 12px 32px -14px rgba(52, 36, 120, .35);
+  --r-s: .6rem;
+  --r-m: 1rem;
+  --r-l: 1.6rem;
+  --r-pill: 999px;
+  --t-fast: .15s ease;
   --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -130,7 +135,6 @@ body {
   background: var(--paper);
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent); text-underline-offset: .18em; }
@@ -159,19 +163,18 @@ p { margin: 0 0 1em; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   font: 800 1.15rem var(--round);
-  padding: 1rem 1.7rem; border-radius: 999px; text-decoration: none;
-  transition: transform .15s ease;
+  padding: 1rem 1.7rem; border-radius: var(--r-pill); text-decoration: none;
+  transition: transform var(--t-fast);
 }
 .btn-main { background: var(--accent); color: var(--accent-ink); font-size: 1.35rem; padding: 1.1rem 2.1rem; box-shadow: 0 10px 24px -10px var(--accent); }
 .btn-coffee { background: var(--coffee); color: var(--coffee-ink); }
 .btn:hover { transform: translateY(-2px) scale(1.02); }
 .btn:active { transform: scale(.98); }
-@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover, .btn:active { transform: none; } }
 .fine { color: var(--ink-soft); font-size: .98rem; margin: 0; }
 
 /* The screen: slime's home */
 .screen {
-  border-radius: 1.6rem; overflow: hidden; background: var(--glass);
+  border-radius: var(--r-l); overflow: hidden; background: var(--glass);
   border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
 }
 .shot { display: block; width: 100%; height: auto; }
@@ -187,7 +190,7 @@ section { padding: 3.5rem 0; }
   .clip.wide { grid-column: span 2; }
   .clip.quiet { grid-column: span 3; }
 }
-.clip { margin: 0; border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+.clip { margin: 0; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .clip figure { margin: 0; }
 .trio { display: grid; gap: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .clip figcaption { padding: .9rem 1.1rem 1.1rem; }
@@ -205,7 +208,7 @@ section { padding: 3.5rem 0; }
 
 /* install */
 .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 44rem; }
-.steps li { counter-increment: s; position: relative; padding: 1.1rem 1.2rem 1.1rem 4rem; border: 1px solid var(--line); border-radius: .6rem; }
+.steps li { counter-increment: s; position: relative; padding: 1.1rem 1.2rem 1.1rem 4rem; border: 1px solid var(--line); border-radius: var(--r-s); }
 .steps li::before {
   content: counter(s); position: absolute; left: 1rem; top: 50%; translate: 0 -50%;
   width: 2.2rem; height: 2.2rem; display: grid; place-items: center;
@@ -213,7 +216,7 @@ section { padding: 3.5rem 0; }
 }
 .steps p { margin: 0; }
 .steps .why { color: var(--ink-soft); font-size: .98rem; margin-top: .4rem; }
-pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: var(--code-bg); color: #f1edff; border-radius: .8rem; overflow-x: auto; font-size: .95rem; }
+pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: var(--code-bg); color: #f1edff; border-radius: var(--r-s); overflow-x: auto; font-size: .95rem; }
 .perm { color: var(--ink-soft); max-width: 44rem; margin-top: 1.4rem; font-size: .98rem; }
 
 /* made by jens */
@@ -228,7 +231,7 @@ pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: var(-
 .face.small { width: 4.4rem; height: 4.4rem; border-width: 3px; flex: none; }
 
 /* licence */
-table { border-collapse: separate; border-spacing: 0; width: 100%; border: 1px solid var(--line); border-radius: .6rem; overflow: hidden; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
 th, td { text-align: left; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-family: var(--round); }
 tr:last-child td { border-bottom: 0; }
@@ -238,7 +241,7 @@ td:last-child, th:last-child { font-family: var(--round); font-weight: 800; whit
 .deal { color: var(--accent); }
 
 .two { display: grid; gap: 1.2rem; margin-top: 1.4rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
-.box { border: 1px solid var(--line); border-radius: 1.6rem; padding: 1.6rem 1.5rem; display: flex; flex-direction: column; }
+.box { border: 1px solid var(--line); border-radius: var(--r-l); padding: 1.6rem 1.5rem; display: flex; flex-direction: column; }
 .box h3 { font-size: 1.35rem; margin-bottom: .7rem; }
 .box p { color: var(--ink-soft); }
 .box .who { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
@@ -255,18 +258,16 @@ td:last-child, th:last-child { font-family: var(--round); font-weight: 800; whit
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: "+"; font-weight: 800; color: var(--accent); transition: transform .2s ease; }
 .faq details[open] summary::after { transform: rotate(45deg); }
-@media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
 .faq details p { margin: 0; padding: 0 1.2rem 1.1rem; color: var(--ink-soft); }
 
 /* more */
 .apps { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .apps a {
   display: block; height: 100%; padding: 1.3rem 1.3rem 1.4rem; text-decoration: none; color: var(--ink);
-  border: 1px solid var(--line); border-radius: 1.4rem;
-  transition: transform .15s ease;
+  border: 1px solid var(--line); border-radius: var(--r-l);
+  transition: transform var(--t-fast);
 }
 .apps a:hover { transform: translateY(-3px); }
-@media (prefers-reduced-motion: reduce) { .apps a { transition: none; } .apps a:hover { transform: none; } }
 .apps strong { display: flex; align-items: center; gap: .55rem; font: 800 1.3rem var(--round); letter-spacing: -.01em; margin-bottom: .35rem; }
 .apps strong::before { content: ""; width: 1rem; height: .75rem; border-radius: 50% 50% 45% 45%; background: var(--dot, var(--ink)); }
 .apps span { color: var(--ink-soft); font-size: .98rem; }
@@ -279,7 +280,16 @@ td:last-child, th:last-child { font-family: var(--round); font-weight: 800; whit
 
 footer a { display: inline-block; padding: .55rem .15rem; }
 footer { padding: 2.5rem 0 3.5rem; color: var(--ink-soft); font-size: .95rem; }
-footer .dock { height: .9rem; border-radius: 999px; border: 1px solid var(--line); margin-bottom: 1.4rem; }
+footer .dock { height: .9rem; border-radius: var(--r-pill); border: 1px solid var(--line); margin-bottom: 1.4rem; }
+
+/* clip play/pause button, added to every video by the script below */
+.player { position: relative; }
+.play-toggle { position: absolute; right: .6rem; bottom: .6rem; padding: .45rem .9rem; border: 0; border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: 700 .9rem var(--round); cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .apps a, .faq summary::after { transition: none; }
+  .btn:hover, .btn:active, .apps a:hover { transform: none; }
+}
 </style>
 </head>
 <body>
@@ -309,7 +319,7 @@ footer .dock { height: .9rem; border-radius: 999px; border: 1px solid var(--line
   <div class="wrap">
     <div class="section-head">
       <h2>What he does</h2>
-      <p>He is a real soft body, not a canned animation. He squishes like real goo.</p>
+      <p>He is a soft body with real physics when you grab or throw him. When he sits still he plays short recorded clips. He squishes like real goo.</p>
     </div>
     <div class="clips">
       <figure class="clip wide">
@@ -482,18 +492,40 @@ document.querySelectorAll('[data-mail]').forEach(function (el) {
   }
 });
 
-// Each clip is a muted looping video. It plays only while on screen, and never when the visitor asks for less motion (the poster stays).
-var clips = document.querySelectorAll('video');
-if (clips.length && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  var onScreen = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (!e.isIntersecting) return e.target.pause();
-      var started = e.target.play();
-      if (started) started.catch(function () { /* the browser refused to autoplay: the poster stays */ });
-    });
-  }, { threshold: 0.25 });
-  clips.forEach(function (v) { onScreen.observe(v); });
+// Each clip is a muted looping video with its own Play/Pause button. It plays on its own only while on screen,
+// and never on its own when the visitor asks for less motion (the poster stays). A choice made with the button wins.
+var reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function wantsPlay(v) { return v.dataset.choice ? v.dataset.choice === 'play' : !reduceMotion; }
+function play(v) {
+  var started = v.play();
+  if (started) started.catch(function () { /* the browser refused to autoplay: the poster stays */ });
 }
+var onScreen = 'IntersectionObserver' in window && new IntersectionObserver(function (entries) {
+  entries.forEach(function (e) {
+    if (!e.isIntersecting) e.target.pause();
+    else if (wantsPlay(e.target)) play(e.target);
+  });
+}, { threshold: 0.25 });
+document.querySelectorAll('video').forEach(function (v) {
+  var wrap = document.createElement('div'), btn = document.createElement('button');
+  wrap.className = 'player';
+  btn.type = 'button';
+  btn.className = 'play-toggle';
+  function label() {
+    btn.textContent = v.paused ? 'Play' : 'Pause';
+    btn.setAttribute('aria-label', btn.textContent + ' ' + v.getAttribute('aria-label'));
+  }
+  btn.addEventListener('click', function () {
+    v.dataset.choice = v.paused ? 'play' : 'pause';
+    if (v.paused) play(v); else v.pause();
+  });
+  v.addEventListener('play', label);
+  v.addEventListener('pause', label);
+  v.replaceWith(wrap);
+  wrap.append(v, btn);
+  label();
+  if (onScreen) onScreen.observe(v);
+});
 </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "b7aed905c6ab4e6bb34e9874672ecbb5"}'></script>
 </body>

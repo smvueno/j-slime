@@ -26,8 +26,6 @@ jobs:
         run: |
           mkdir -p _site
           cp -R site/. _site/
-          mkdir -p _site/media
-          cp -R docs/media/. _site/media/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
