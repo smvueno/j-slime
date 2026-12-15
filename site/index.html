@@ -10,7 +10,8 @@
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="icon" type="image/png" href="media/logo.png">
 <link rel="apple-touch-icon" href="media/logo.png">
-<meta name="theme-color" content="#e6def7" media="(prefers-color-scheme: light)">
+<link rel="preload" as="image" href="media/hero.webp" fetchpriority="high">
+<meta name="theme-color" content="#fbf9ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16122b" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 
@@ -43,7 +44,7 @@
       "softwareVersion": "0.1.0",
       "url": "https://smvueno.github.io/j-slime/",
       "image": "https://smvueno.github.io/j-slime/img/og-image.png",
-      "screenshot": "https://smvueno.github.io/j-slime/media/hero.gif",
+      "screenshot": "https://smvueno.github.io/j-slime/media/hero.webp",
       "downloadUrl": "https://github.com/smvueno/j-slime/releases/latest/download/Slime.zip",
       "codeRepository": "https://github.com/smvueno/j-slime",
       "license": "https://github.com/smvueno/j-slime/blob/main/LICENSE",
@@ -90,12 +91,14 @@
   --paper: #fbf9ff;
   --glass: rgba(255, 255, 255, .62);
   --glass-edge: rgba(255, 255, 255, .85);
-  --sky-a: #d9f1ea;
-  --sky-b: #ddd3f5;
-  --sky-c: #fbdcd3;
+  --line: rgba(29, 23, 64, .16);
+  --code-bg: #1d1740;
+  --yes: #1f7a55;
   --accent: #4a37c8;
   --accent-ink: #ffffff;
   --coffee: #ffd9a8;
+  --coffee-ink: #3a2410;
+  --coffee-wash: rgba(255, 217, 168, .55);
   --shadow: 0 1px 0 rgba(255,255,255,.7) inset, 0 12px 32px -14px rgba(52, 36, 120, .35);
   --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -107,28 +110,24 @@
     --paper: #16122b;
     --glass: rgba(40, 32, 84, .55);
     --glass-edge: rgba(150, 130, 255, .22);
-    --sky-a: #14303a;
-    --sky-b: #231a4d;
-    --sky-c: #3a2140;
+    --line: rgba(185, 172, 255, .22);
+    --code-bg: #0d0a1e;
+    --yes: #7fe0b3;
     --accent: #b9acff;
     --accent-ink: #17103a;
     --coffee: #ffcf94;
+    --coffee-wash: rgba(255, 207, 148, .16);
     --shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 12px 32px -14px rgba(0, 0, 0, .6);
   }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   font: 1.0625rem/1.6 var(--body);
   color: var(--ink);
-  background:
-    radial-gradient(70rem 40rem at 0% -10%, var(--sky-a), transparent 60%),
-    radial-gradient(60rem 40rem at 100% 0%, var(--sky-c), transparent 60%),
-    linear-gradient(180deg, var(--sky-b), var(--paper) 70rem);
-  background-color: var(--paper);
-  background-repeat: no-repeat;
+  background: var(--paper);
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -152,8 +151,7 @@ p { margin: 0 0 1em; }
 
 /* ---------- hero ---------- */
 .hero { padding: 1.5rem 0 4rem; }
-.brand { display: flex; align-items: center; gap: .6rem; font: 800 1.15rem var(--round); margin-bottom: 2.5rem; }
-.brand img { width: 2.4rem; }
+.brand img { width: 2.4rem; margin-bottom: 2.5rem; }
 .hero-grid { display: grid; gap: 2.5rem; align-items: center; }
 @media (min-width: 52rem) { .hero-grid { grid-template-columns: 1fr 1.15fr; } }
 
@@ -165,7 +163,7 @@ p { margin: 0 0 1em; }
   transition: transform .15s ease;
 }
 .btn-main { background: var(--accent); color: var(--accent-ink); font-size: 1.35rem; padding: 1.1rem 2.1rem; box-shadow: 0 10px 24px -10px var(--accent); }
-.btn-coffee { background: var(--coffee); color: #3a2410; }
+.btn-coffee { background: var(--coffee); color: var(--coffee-ink); }
 .btn:hover { transform: translateY(-2px) scale(1.02); }
 .btn:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover, .btn:active { transform: none; } }
@@ -176,19 +174,22 @@ p { margin: 0 0 1em; }
   border-radius: 1.6rem; overflow: hidden; background: var(--glass);
   border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
 }
-.screen img { width: 100%; }
-/* the recordings have a black strip along the bottom: crop it away */
-.shot { width: 100%; aspect-ratio: 640 / 338; object-fit: cover; object-position: top; }
-.shot.edge { transform: scale(1.06); transform-origin: top left; }
-.shot.short { aspect-ratio: 640 / 302; }
+.shot { display: block; width: 100%; height: auto; }
 
 /* ---------- sections ---------- */
 section { padding: 3.5rem 0; }
 .section-head { margin-bottom: 2rem; max-width: 40rem; }
 .section-head p { color: var(--ink-soft); margin: .6rem 0 0; }
 
-.clips { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
-.clip { margin: 0; display: flex; flex-direction: column; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.4rem; overflow: hidden; box-shadow: var(--shadow); }
+.clips { display: grid; gap: 1.2rem; align-items: start; }
+@media (min-width: 52rem) {
+  .clips { grid-template-columns: repeat(4, 1fr); }
+  .clip.wide { grid-column: span 2; }
+  .clip.quiet { grid-column: span 3; }
+}
+.clip { margin: 0; border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; }
+.clip figure { margin: 0; }
+.trio { display: grid; gap: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .clip figcaption { padding: .9rem 1.1rem 1.1rem; }
 .clip figcaption strong { display: block; font: 700 1.1rem var(--round); }
 .clip figcaption span { color: var(--ink-soft); font-size: .98rem; }
@@ -204,7 +205,7 @@ section { padding: 3.5rem 0; }
 
 /* install */
 .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 44rem; }
-.steps li { counter-increment: s; position: relative; padding: 1.1rem 1.2rem 1.1rem 4rem; background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.2rem; box-shadow: var(--shadow); }
+.steps li { counter-increment: s; position: relative; padding: 1.1rem 1.2rem 1.1rem 4rem; border: 1px solid var(--line); border-radius: .6rem; }
 .steps li::before {
   content: counter(s); position: absolute; left: 1rem; top: 50%; translate: 0 -50%;
   width: 2.2rem; height: 2.2rem; display: grid; place-items: center;
@@ -212,8 +213,7 @@ section { padding: 3.5rem 0; }
 }
 .steps p { margin: 0; }
 .steps .why { color: var(--ink-soft); font-size: .98rem; margin-top: .4rem; }
-pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: #1d1740; color: #f1edff; border-radius: .8rem; overflow-x: auto; font-size: .95rem; }
-@media (prefers-color-scheme: dark) { pre { background: #0d0a1e; } }
+pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: var(--code-bg); color: #f1edff; border-radius: .8rem; overflow-x: auto; font-size: .95rem; }
 .perm { color: var(--ink-soft); max-width: 44rem; margin-top: 1.4rem; font-size: .98rem; }
 
 /* made by jens */
@@ -223,37 +223,34 @@ pre { max-width: 100%; margin: .7rem 0 0; padding: .8rem 1rem; background: #1d17
 .maker p:first-of-type { color: var(--ink-soft); }
 .face {
   width: 9rem; height: 9rem; border-radius: 50%; object-fit: cover;
-  border: 4px solid var(--glass-edge); box-shadow: var(--shadow); background: var(--glass);
+  border: 4px solid var(--line);
 }
 .face.small { width: 4.4rem; height: 4.4rem; border-width: 3px; flex: none; }
 
 /* licence */
-table { border-collapse: collapse; width: 100%; background: var(--glass); border-radius: 1.2rem; overflow: hidden; box-shadow: var(--shadow); }
-th, td { text-align: left; padding: .85rem 1.1rem; border-bottom: 1px solid var(--glass-edge); vertical-align: top; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; border: 1px solid var(--line); border-radius: .6rem; overflow: hidden; }
+th, td { text-align: left; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-family: var(--round); }
 tr:last-child td { border-bottom: 0; }
-td:last-child, th:last-child { font-family: var(--round); font-weight: 800; }
-td:last-child, th:last-child { white-space: nowrap; }
+td:last-child, th:last-child { font-family: var(--round); font-weight: 800; white-space: nowrap; }
 @media (max-width: 30rem) { th, td { padding: .8rem .8rem; } }
-.yes { color: #1f7a55; }
+.yes { color: var(--yes); }
 .deal { color: var(--accent); }
-@media (prefers-color-scheme: dark) { .yes { color: #7fe0b3; } }
 
 .two { display: grid; gap: 1.2rem; margin-top: 1.4rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
-.box { background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.6rem; padding: 1.6rem 1.5rem; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.box { border: 1px solid var(--line); border-radius: 1.6rem; padding: 1.6rem 1.5rem; display: flex; flex-direction: column; }
 .box h3 { font-size: 1.35rem; margin-bottom: .7rem; }
 .box p { color: var(--ink-soft); }
 .box .who { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; }
 .box .who h3 { margin: 0; }
 .box .btn { align-self: flex-start; margin-top: auto; }
 .btn-ghost { background: transparent; color: var(--accent); border: 2px solid var(--accent); padding: .9rem 1.5rem; font-size: 1.05rem; overflow-wrap: anywhere; }
-.box-coffee { background: linear-gradient(160deg, rgba(255, 217, 168, .55), var(--glass) 70%); }
-@media (prefers-color-scheme: dark) { .box-coffee { background: linear-gradient(160deg, rgba(255, 207, 148, .16), var(--glass) 70%); } }
+.box-coffee { background: linear-gradient(160deg, var(--coffee-wash), transparent 70%); }
 .legal { margin-top: 1.2rem; }
 
 /* faq */
-.faq { max-width: 46rem; display: grid; gap: .7rem; }
-.faq details { background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.1rem; box-shadow: var(--shadow); }
+.faq { max-width: 46rem; border-top: 2px solid var(--ink); }
+.faq details { border-bottom: 1px solid var(--line); }
 .faq summary { cursor: pointer; padding: 1rem 1.2rem; font: 700 1.1rem var(--round); list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary::after { content: "+"; font-weight: 800; color: var(--accent); transition: transform .2s ease; }
@@ -265,7 +262,7 @@ td:last-child, th:last-child { white-space: nowrap; }
 .apps { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .apps a {
   display: block; height: 100%; padding: 1.3rem 1.3rem 1.4rem; text-decoration: none; color: var(--ink);
-  background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 1.4rem; box-shadow: var(--shadow);
+  border: 1px solid var(--line); border-radius: 1.4rem;
   transition: transform .15s ease;
 }
 .apps a:hover { transform: translateY(-3px); }
@@ -273,21 +270,24 @@ td:last-child, th:last-child { white-space: nowrap; }
 .apps strong { display: flex; align-items: center; gap: .55rem; font: 800 1.3rem var(--round); letter-spacing: -.01em; margin-bottom: .35rem; }
 .apps strong::before { content: ""; width: 1rem; height: .75rem; border-radius: 50% 50% 45% 45%; background: var(--dot, var(--ink)); }
 .apps span { color: var(--ink-soft); font-size: .98rem; }
+.apps .dot-mount { --dot: #2f6fe0; }
+.apps .dot-social { --dot: #25d366; }
+.apps .dot-fruits { --dot: #f2a516; }
 .apps .home strong::before { background: var(--accent-ink); }
 .apps .home a { background: var(--accent); color: var(--accent-ink); }
 .apps .home span { color: inherit; opacity: .85; }
 
 footer a { display: inline-block; padding: .55rem .15rem; }
 footer { padding: 2.5rem 0 3.5rem; color: var(--ink-soft); font-size: .95rem; }
-footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-edge); margin-bottom: 1.4rem; }
+footer .dock { height: .9rem; border-radius: 999px; border: 1px solid var(--line); margin-bottom: 1.4rem; }
 </style>
 </head>
 <body>
-<a class="skip" href="#install">Skip to install steps</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="hero">
   <div class="wrap">
-    <div class="brand"><img src="media/logo.png" width="429" height="325" alt="">J-SLIME</div>
+    <div class="brand"><img src="media/logo.png" width="429" height="325" alt=""></div>
     <div class="hero-grid">
       <div>
         <h1>J-SLIME</h1>
@@ -298,13 +298,13 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
         <p class="fine">Free, no account. Apple silicon, macOS 15 or newer.</p>
       </div>
       <div class="screen">
-        <img class="shot short" src="media/hero.gif" width="640" height="324" alt="J-SLIME, a small black blob, dancing on the Dock and pumping a fist in the air" fetchpriority="high">
+        <video class="shot" muted loop playsinline preload="none" poster="media/hero.webp" width="640" height="308" aria-label="J-SLIME, a small black blob, dancing on the Dock and pumping a fist in the air"><source src="media/hero.mp4" type="video/mp4"></video>
       </div>
     </div>
   </div>
 </header>
 
-<main>
+<main id="main">
 <section id="what">
   <div class="wrap">
     <div class="section-head">
@@ -312,47 +312,49 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
       <p>He is a real soft body, not a canned animation. He squishes like real goo.</p>
     </div>
     <div class="clips">
-      <figure class="clip">
-        <img class="shot" src="media/sit.gif" width="640" height="360" loading="lazy" alt="J-SLIME sitting on the Dock, looking around and wiggling">
-        <figcaption><strong>Sits on your Dock</strong><span>He looks around, wiggles, and hops back up if he falls off.</span></figcaption>
+      <figure class="clip wide">
+        <video class="shot" muted loop playsinline preload="none" poster="media/dance.webp" width="640" height="308" aria-label="J-SLIME dancing on the Dock to the music"><source src="media/dance.mp4" type="video/mp4"></video>
+        <figcaption><strong>Dances to your music</strong><span>When your Mac plays something with a beat, he dances. He only listens for the beat: each moment of sound becomes one loudness number and is thrown away.</span></figcaption>
       </figure>
-      <figure class="clip">
-        <img class="shot" src="media/nap.gif" width="640" height="360" loading="lazy" alt="J-SLIME napping on the Dock">
-        <figcaption><strong>Naps when you are busy</strong><span>Leave him alone for a while and he dozes off.</span></figcaption>
-      </figure>
-      <figure class="clip">
-        <img class="shot" src="media/poke.gif" width="640" height="360" loading="lazy" alt="J-SLIME hopping out of the pointer's way on the Dock">
-        <figcaption><strong>Gets poked</strong><span>He hops out of the pointer's way. Rude, but he forgives you.</span></figcaption>
-      </figure>
-      <figure class="clip">
-        <img class="shot edge" src="media/throw.gif" width="640" height="360" loading="lazy" alt="J-SLIME thrown off the Dock, then hopping back up">
+      <figure class="clip wide">
+        <video class="shot" muted loop playsinline preload="none" poster="media/throw.webp" width="610" height="344" aria-label="J-SLIME thrown off the Dock, then hopping back up"><source src="media/throw.mp4" type="video/mp4"></video>
         <figcaption><strong>Gets thrown</strong><span>Grab him, stretch him, throw him. He gets dizzy, then hops back home.</span></figcaption>
       </figure>
       <figure class="clip">
-        <img class="shot" src="media/happy.gif" width="640" height="360" loading="lazy" alt="J-SLIME smiling while the pointer pets him">
+        <video class="shot" muted loop playsinline preload="none" poster="media/poke.webp" width="640" height="344" aria-label="J-SLIME hopping out of the pointer's way on the Dock"><source src="media/poke.mp4" type="video/mp4"></video>
+        <figcaption><strong>Gets poked</strong><span>He hops out of the pointer's way. Rude, but he forgives you.</span></figcaption>
+      </figure>
+      <div class="clip quiet"><div class="trio">
+        <figure>
+        <video class="shot" muted loop playsinline preload="none" poster="media/sit.webp" width="640" height="344" aria-label="J-SLIME sitting on the Dock, looking around and wiggling"><source src="media/sit.mp4" type="video/mp4"></video>
+        <figcaption><strong>Sits on your Dock</strong><span>He looks around, wiggles, and hops back up if he falls off.</span></figcaption>
+      </figure>
+        <figure>
+        <video class="shot" muted loop playsinline preload="none" poster="media/nap.webp" width="640" height="344" aria-label="J-SLIME napping on the Dock"><source src="media/nap.mp4" type="video/mp4"></video>
+        <figcaption><strong>Naps when you are busy</strong><span>Leave him alone for a while and he dozes off.</span></figcaption>
+      </figure>
+        <figure>
+        <video class="shot" muted loop playsinline preload="none" poster="media/happy.webp" width="640" height="344" aria-label="J-SLIME smiling while the pointer pets him"><source src="media/happy.mp4" type="video/mp4"></video>
         <figcaption><strong>Likes being petted</strong><span>Move the pointer over him gently and he smiles.</span></figcaption>
       </figure>
-      <figure class="clip">
-        <img class="shot short" src="media/dance.gif" width="640" height="324" loading="lazy" alt="J-SLIME dancing on the Dock to the music">
-        <figcaption><strong>Dances to your music</strong><span>When your Mac plays something with a beat, he dances. He only listens for the beat: each moment of sound becomes one loudness number and is thrown away.</span></figcaption>
-      </figure>
+      </div></div>
     </div>
 
     <ul class="facts">
       <li><b>Tiny on your Mac.</b> While he sits still he plays recorded idle clips and the display pauses when nothing changes, so he costs almost nothing.</li>
       <li><b>Never in the way.</b> He blocks no clicks except on his own body. Over the Dock, clicks go to the Dock.</li>
       <li><b>Nothing leaves your Mac.</b> The app has no network code. Nothing is recorded, saved or sent anywhere.</li>
-      <li><b>Soft by design.</b> 48 skin points, springs, water-balloon pressure and a soft memory of his shape, drawn as one glossy blob.</li>
+      <li><b>Soft by design.</b> He is a physics blob, so he stretches and wobbles when you grab him.</li>
     </ul>
 
     <p class="faces-label">A few of his many faces</p>
-    <div class="faces" aria-label="Some of his faces">
-      <img src="media/faces/happy.png" width="429" height="325" loading="lazy" alt="J-SLIME, happy">
-      <img src="media/faces/love.png" width="429" height="325" loading="lazy" alt="J-SLIME, in love">
-      <img src="media/faces/wink.png" width="429" height="325" loading="lazy" alt="J-SLIME, winking">
-      <img src="media/faces/sleepy.png" width="429" height="325" loading="lazy" alt="J-SLIME, sleepy">
-      <img src="media/faces/surprised.png" width="429" height="325" loading="lazy" alt="J-SLIME, surprised">
-      <img src="media/faces/excited.png" width="429" height="325" loading="lazy" alt="J-SLIME, excited">
+    <div class="faces" role="group" aria-label="Some of his faces">
+      <img src="media/faces/happy.webp" width="208" height="158" loading="lazy" alt="J-SLIME, happy">
+      <img src="media/faces/love.webp" width="208" height="158" loading="lazy" alt="J-SLIME, in love">
+      <img src="media/faces/wink.webp" width="208" height="158" loading="lazy" alt="J-SLIME, winking">
+      <img src="media/faces/sleepy.webp" width="208" height="158" loading="lazy" alt="J-SLIME, sleepy">
+      <img src="media/faces/surprised.webp" width="208" height="158" loading="lazy" alt="J-SLIME, surprised">
+      <img src="media/faces/excited.webp" width="208" height="158" loading="lazy" alt="J-SLIME, excited">
     </div>
   </div>
 </section>
@@ -386,7 +388,7 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
       <div>
         <h2>Made by Jens</h2>
         <p>Photographer and app maker.</p>
-        <p>Hi, I'm Jens! I make small apps that are fun to use. J-SLIME is a little friend for your Dock while you work. I hope he makes you smile too 😊</p>
+        <p>Hi, I'm Jens! I make small apps that are fun to use. J-SLIME is a little friend for your Dock while you work. I hope he makes you smile too.</p>
         <p><a href="https://smvueno.github.io/">See everything I make</a></p>
       </div>
     </div>
@@ -415,8 +417,8 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
           <img class="face small" src="img/jens.png" width="210" height="210" alt="Jens Madsen">
           <h3>It helps you? Pay what it's worth to you.</h3>
         </div>
-        <p>J-SLIME costs nothing, but he isn't free to make. If he makes your day a bit nicer, buy me a coffee. It keeps him (and me) going! 🙏</p>
-        <a class="btn btn-coffee" href="https://ko-fi.com/jensmadsen">☕ Support on Ko-fi</a>
+        <p>J-SLIME costs nothing, but he isn't free to make. If he makes your day a bit nicer, buy me a coffee. It keeps him (and me) going.</p>
+        <a class="btn btn-coffee" href="https://ko-fi.com/jensmadsen">Support on Ko-fi</a>
         <p class="fine">Ko-fi takes cards and PayPal, no account needed. Or use <a href="https://paypal.me/smvueno">PayPal directly</a>.</p>
       </div>
       <div class="box" id="deal">
@@ -451,9 +453,9 @@ footer .dock { height: .9rem; border-radius: 999px; background: var(--glass); bo
       <p>Small, free apps. Same family, each with its own personality.</p>
     </div>
     <ul class="apps">
-      <li style="--dot:#2f6fe0"><a href="https://smvueno.github.io/j-mount/"><strong>J-MOUNT</strong><span>Cloud drives and servers right in Finder, from a light menu-bar app.</span></a></li>
-      <li style="--dot:#25d366"><a href="https://smvueno.github.io/J-SOCIAL/"><strong>J-SOCIAL</strong><span>All your Gmail, Instagram and WhatsApp accounts in one tiny Mac app.</span></a></li>
-      <li style="--dot:#f2a516"><a href="https://smvueno.github.io/j-fruits/"><strong>J-FRUITS</strong><span>The fruit merge game you can throw. Free in your browser, on phones too.</span></a></li>
+      <li class="dot-mount"><a href="https://smvueno.github.io/j-mount/"><strong>J-MOUNT</strong><span>Cloud drives and servers right in Finder, from a light menu-bar app.</span></a></li>
+      <li class="dot-social"><a href="https://smvueno.github.io/J-SOCIAL/"><strong>J-SOCIAL</strong><span>All your Gmail, Instagram and WhatsApp accounts in one tiny Mac app.</span></a></li>
+      <li class="dot-fruits"><a href="https://smvueno.github.io/j-fruits/"><strong>J-FRUITS</strong><span>The fruit merge game you can throw. Free in your browser, on phones too.</span></a></li>
       <li class="home"><a href="https://smvueno.github.io/"><strong>Jens Madsen</strong><span>See everything Jens makes.</span></a></li>
     </ul>
   </div>
@@ -479,6 +481,19 @@ document.querySelectorAll('[data-mail]').forEach(function (el) {
     el.textContent = addr;
   }
 });
+
+// Each clip is a muted looping video. It plays only while on screen, and never when the visitor asks for less motion (the poster stays).
+var clips = document.querySelectorAll('video');
+if (clips.length && 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  var onScreen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return e.target.pause();
+      var started = e.target.play();
+      if (started) started.catch(function () { /* the browser refused to autoplay: the poster stays */ });
+    });
+  }, { threshold: 0.25 });
+  clips.forEach(function (v) { onScreen.observe(v); });
+}
 </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "b7aed905c6ab4e6bb34e9874672ecbb5"}'></script>
 </body>
