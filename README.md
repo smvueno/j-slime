@@ -146,7 +146,7 @@ The legal text is in [LICENSE](LICENSE).
 
 - [J-MOUNT](https://smvueno.github.io/j-mount/): cloud drives and servers right in Finder, from a light menu-bar app.
 - [J-SOCIAL](https://smvueno.github.io/J-SOCIAL/): all your Gmail, Instagram and WhatsApp accounts in one tiny Mac app.
-- [J-FRUITS](https://smvueno.github.io/j-fruits/): the squishy fruit merge game, free in your browser.
+- [J-FRUITS](https://smvueno.github.io/j-fruits/): the fruit merge game you can throw, free in your browser.
 - [See everything Jens makes](https://smvueno.github.io/)
 
 ## Contributing
