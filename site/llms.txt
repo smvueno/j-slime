@@ -1,6 +1,6 @@
 # J-SLIME
 
-> A free desktop pet for Mac by Jens Madsen: a tiny black soft-body slime who lives on top of the macOS Dock, squishes like real goo, naps, can be grabbed and thrown, and dances to whatever music the Mac plays.
+> A free desktop pet for Mac by Jens Madsen: a tiny black soft-body slime who lives on top of the macOS Dock, squishes and wobbles, naps, can be grabbed and thrown, and dances to whatever music the Mac plays.
 
 - Page: https://smvueno.github.io/j-slime/
 - Code: https://github.com/smvueno/j-slime
